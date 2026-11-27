@@ -2,17 +2,317 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>V3 Fitness | ERP Fitness Enterprise</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    /* ================= BOTÃO DE MENU MOBILE & AJUSTES GERAIS ================= */
+    .mobile-menu-btn {
+      display: none;
+      background: #10b981;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .mobile-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 998;
+      backdrop-filter: blur(2px);
+    }
+
+    .mobile-overlay.active {
+      display: block;
+    }
+
+    .theme-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    /* ================= TEMA CLARO (LIGHT MODE) ================= */
+    body.light-theme {
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme .auth-wrapper {
+      background: linear-gradient(135deg, #e2e8f0 0%, #f8fafc 100%) !important;
+    }
+
+    body.light-theme .auth-card,
+    body.light-theme .card,
+    body.light-theme .mini-box,
+    body.light-theme .folha-relatorio {
+      background-color: #ffffff !important;
+      border-color: #e2e8f0 !important;
+      color: #0f172a !important;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    }
+
+    body.light-theme .sidebar {
+      background-color: #ffffff !important;
+      border-right: 1px solid #e2e8f0 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme .main-content {
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme .topbar {
+      border-bottom-color: #e2e8f0 !important;
+    }
+
+    body.light-theme h1,
+    body.light-theme h2,
+    body.light-theme h3,
+    body.light-theme h4,
+    body.light-theme .card-valor,
+    body.light-theme .countdown-num {
+      color: #0f172a !important;
+    }
+
+    body.light-theme .text-muted,
+    body.light-theme .card-label,
+    body.light-theme small {
+      color: #64748b !important;
+    }
+
+    body.light-theme .student-switcher,
+    body.light-theme .xp-sidebar-box,
+    body.light-theme .user-pill,
+    body.light-theme .search-dropdown,
+    body.light-theme .photo-slot,
+    body.light-theme .pdf-import-box {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme input,
+    body.light-theme select,
+    body.light-theme textarea {
+      background-color: #f8fafc !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme input::placeholder {
+      color: #94a3b8 !important;
+    }
+
+    body.light-theme .menu-btn {
+      color: #334155 !important;
+    }
+
+    body.light-theme .menu-btn:hover {
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme .menu-btn.active {
+      background-color: #10b981 !important;
+      color: #ffffff !important;
+    }
+
+    body.light-theme .btn-outline {
+      background-color: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #1e293b !important;
+    }
+
+    body.light-theme .btn-outline:hover {
+      background-color: #f1f5f9 !important;
+    }
+
+    body.light-theme .progress-bar {
+      background-color: #e2e8f0 !important;
+    }
+
+    body.light-theme .tabela th {
+      background-color: #f8fafc !important;
+      color: #475569 !important;
+      border-bottom: 1px solid #cbd5e1 !important;
+    }
+
+    body.light-theme .tabela td {
+      color: #1e293b !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+
+    body.light-theme .search-item:hover {
+      background-color: #e2e8f0 !important;
+    }
+
+    /* ================= RESPONSIVIDADE MOBILE (CELULARES E TABLETS) ================= */
+    @media (max-width: 900px) {
+      html, body {
+        max-width: 100vw;
+        overflow-x: hidden;
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .app-container {
+        flex-direction: column !important;
+        width: 100% !important;
+      }
+
+      .sidebar {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 275px !important;
+        max-width: 82vw !important;
+        z-index: 999 !important;
+        transform: translateX(-105%);
+        transition: transform 0.25s ease;
+        overflow-y: auto !important;
+        height: 100vh !important;
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+        box-shadow: 10px 0 30px rgba(0, 0, 0, 0.5);
+      }
+
+      .main-content {
+        width: 100% !important;
+        margin-left: 0 !important;
+        padding: 14px !important;
+      }
+
+      .topbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+        padding-bottom: 14px !important;
+      }
+
+      .topbar-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        align-items: center !important;
+      }
+
+      .topbar-actions .btn-outline,
+      .topbar-actions .theme-toggle-btn {
+        flex: 1 1 auto;
+        font-size: 12.5px !important;
+        padding: 7px 10px !important;
+      }
+
+      .user-pill {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .cards-grid-4,
+      .cards-grid-3 {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+      }
+
+      .cards-grid-2,
+      .form-grid,
+      .photos-4-grid {
+        grid-template-columns: 1fr !important;
+        gap: 12px !important;
+      }
+
+      .form-row,
+      .card-header-flex,
+      .countdown-card,
+      .workout-timer-bar,
+      .avatar-upload-row,
+      .pdf-import-box {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+      }
+
+      .form-row input,
+      .form-row select,
+      .form-row button,
+      .form-row label,
+      .card-header-flex select,
+      .card-header-flex a,
+      .card-header-flex button {
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      .countdown-box {
+        text-align: center;
+        width: 100%;
+      }
+
+      .tabela {
+        display: block !important;
+        width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        white-space: nowrap;
+      }
+
+      .auth-card {
+        width: 92% !important;
+        max-width: 420px !important;
+        padding: 22px 18px !important;
+        margin: 16px auto !important;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .cards-grid-4,
+      .cards-grid-3 {
+        grid-template-columns: 1fr !important;
+      }
+
+      #titulo-pagina {
+        font-size: 20px !important;
+      }
+    }
+  </style>
 </head>
 <body>
 
   <!-- ================= TELA DE LOGIN PRIVADA ================= -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
+      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+        <button type="button" id="btn-tema-login" class="btn-outline theme-toggle-btn" style="padding:6px 12px; font-size:12px;" onclick="alternarTema()">☀️ Tema Claro</button>
+      </div>
+
       <div class="auth-logo">
         <div class="logo-icon">V3</div>
         <h2>V3 Fitness</h2>
@@ -37,15 +337,20 @@
 
   <!-- ================= PLATAFORMA PRINCIPAL ================= -->
   <div id="app-screen" class="app-container" style="display:none;">
-    <aside class="sidebar">
+    <div id="mobile-overlay" class="mobile-overlay" onclick="fecharMenuMobile()"></div>
+
+    <aside id="sidebar" class="sidebar">
       <div>
         <div class="logo">
-          <div class="logo-row">
-            <div class="logo-icon-sm">V3</div>
-            <div>
-              <h2>V3 <span>FITNESS</span></h2>
-              <small id="sidebar-role-badge">ERP FITNESS • PRO</small>
+          <div class="logo-row" style="justify-content:space-between; width:100%;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="logo-icon-sm">V3</div>
+              <div>
+                <h2>V3 <span>FITNESS</span></h2>
+                <small id="sidebar-role-badge">ERP FITNESS • PRO</small>
+              </div>
             </div>
+            <button type="button" class="mobile-menu-btn" style="padding:6px 10px; font-size:14px;" onclick="fecharMenuMobile()">✕</button>
           </div>
         </div>
 
@@ -95,11 +400,15 @@
 
     <main class="main-content">
       <header class="topbar">
-        <div>
-          <h1 id="titulo-pagina">Dashboard</h1>
-          <small id="subtitulo-pagina" class="text-muted">Visão consolidada de performance, saúde e metas</small>
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" onclick="toggleMenuMobile()" aria-label="Abrir menu">☰</button>
+          <div>
+            <h1 id="titulo-pagina">Dashboard</h1>
+            <small id="subtitulo-pagina" class="text-muted">Visão consolidada de performance, saúde e metas</small>
+          </div>
         </div>
         <div class="topbar-actions">
+          <button type="button" id="btn-tema-topbar" class="btn-outline theme-toggle-btn" onclick="alternarTema()">☀️ Claro</button>
           <button class="btn-outline" onclick="adicionarAgua(250)">💧 +250ml</button>
           <button class="btn-outline" onclick="adicionarAgua(500)">💧 +500ml</button>
           <div class="user-pill">
@@ -192,9 +501,9 @@
 
         <div class="card">
           <h4>Backup Completo do Banco de Dados</h4>
-          <div style="display:flex; gap:12px; margin-top:10px;">
+          <div class="form-row" style="margin-top:10px;">
             <button class="btn-outline" onclick="exportarBackup()">⬇️ Exportar Backup (.json)</button>
-            <label class="btn-outline" style="cursor:pointer;">⬆️ Restaurar Backup<input type="file" accept=".json" style="display:none;" onchange="importarBackup(event)"></label>
+            <label class="btn-outline" style="cursor:pointer; text-align:center;">⬆️ Restaurar Backup<input type="file" accept=".json" style="display:none;" onchange="importarBackup(event)"></label>
           </div>
         </div>
       </section>
@@ -286,7 +595,7 @@
             <span class="badge-emerald">CRONÔMETRO DE TREINO</span>
             <h3 id="timer-display" style="font-size:28px; margin-top:4px;">00:00:00</h3>
           </div>
-          <div style="display:flex; gap:10px;">
+          <div class="form-row">
             <button class="btn-emerald" onclick="iniciarCronometro()">▶ Iniciar</button>
             <button class="btn-outline" onclick="pausarCronometro()">⏸ Pausar</button>
             <button class="btn-outline" onclick="zerarCronometro()">⏹ Concluir Sessão</button>
@@ -313,7 +622,7 @@
             <input type="number" id="t-series" placeholder="Séries">
             <input type="number" id="t-reps" placeholder="Reps">
             <input type="number" id="t-carga" placeholder="Carga (kg)">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center;">
+            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
               📷 Foto
               <input type="file" id="t-foto" accept="image/*" style="display:none;">
             </label>
@@ -347,7 +656,7 @@
             <input type="number" step="0.1" id="c-distancia" placeholder="Distância km">
             <input type="number" id="c-tempo" placeholder="Tempo min">
             <input type="number" id="c-fc" placeholder="FC Média bpm">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center;">
+            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
               📷 Print Percurso
               <input type="file" id="c-foto" accept="image/*" style="display:none;">
             </label>
@@ -379,7 +688,7 @@
             <input type="number" id="a-kcal" placeholder="Kcal">
             <input type="number" id="a-prot" placeholder="Proteína (g)">
             <input type="number" id="a-carb" placeholder="Carbo (g)">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center;">
+            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
               📷 Foto Prato
               <input type="file" id="a-foto" accept="image/*" style="display:none;">
             </label>
@@ -414,7 +723,7 @@
         <div class="card form-card">
           <div class="card-header-flex">
             <h3>Painel Analítico de Tendências</h3>
-            <div style="display:flex; gap:8px;">
+            <div class="form-row">
               <button class="btn-outline" onclick="renderizarAnalitico(7)">7 dias</button>
               <button class="btn-outline" onclick="renderizarAnalitico(30)">30 dias</button>
               <button class="btn-outline" onclick="renderizarAnalitico(90)">90 dias</button>
@@ -490,7 +799,7 @@
               <span class="badge-emerald">GESTÃO DE ACESSOS AUTORIZADOS</span>
               <h3 style="margin-top:6px;">Vincular ou Convidar Aluno</h3>
             </div>
-            <a href="https://supabase.com/dashboard/project/ttnlrezqwaebooltxlnl/auth/users" target="_blank" class="btn-emerald" style="text-decoration:none;">+ Criar Login no Supabase</a>
+            <a href="https://supabase.com/dashboard/project/ttnlrezqwaebooltxlnl/auth/users" target="_blank" class="btn-emerald" style="text-decoration:none; text-align:center;">+ Criar Login no Supabase</a>
           </div>
           <p class="text-muted" style="margin-bottom:12px; font-size:13px;">
             Como o cadastro público está bloqueado por segurança, crie o e-mail e senha do aluno no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule-o abaixo ou clique em <strong>Sincronizar Carteira</strong>.
