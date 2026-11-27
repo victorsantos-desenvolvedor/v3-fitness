@@ -40,7 +40,12 @@ function fecharMenuMobile() {
   if (overlay) overlay.classList.remove('active');
 }
 
-function criarAlunoBase(nome, email, peso = 80.0, metaPeso = 75.0) {
+// ================= BASE ZERADA PARA NOVOS USUÁRIOS =================
+function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
+  const avaliacoesIniciais = (pesoInicial && Number(pesoInicial) > 0)
+    ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInicial), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
+    : [];
+
   return {
     xp: 0,
     perfil: {
@@ -49,22 +54,20 @@ function criarAlunoBase(nome, email, peso = 80.0, metaPeso = 75.0) {
       telefone: '',
       foto: '',
       sexo: 'masculino',
-      idade: 26,
-      altura: 176,
-      metaPeso,
+      idade: '',
+      altura: '',
+      metaPeso: metaPeso || '',
       metaAgua: 2500,
-      metaProt: 160,
-      metaCal: 2300,
-      eventoNome: 'Projeto Evolução 360',
+      metaProt: 150,
+      metaCal: 2200,
+      eventoNome: 'Meu Objetivo',
       eventoData: '2026-12-31',
-      objetivos: 'Recomposição corporal e performance',
+      objetivos: '',
       lesoes: '',
       restricoes: '',
-      rotina: '5x semana'
+      rotina: ''
     },
-    avaliacoes: [
-      { data: new Date().toISOString().split('T')[0], peso, bf: 20.0, cintura: 88, quadril: 102, braco: 36.0, fotos: {} }
-    ],
+    avaliacoes: avaliacoesIniciais,
     galeria: [],
     treinos: [],
     historicoTreinos: [],
@@ -84,6 +87,14 @@ let fotosTempAvaliacao = {};
 let chartPeso = null, chartComp = null, chartCorrida = null, chartAnBF = null, chartAnVol = null;
 let timerInterval = null, segundosTreino = 0;
 let syncTimeout = null;
+
+function limparCachesLocais() {
+  Object.keys(localStorage).forEach((chave) => {
+    if (chave.startsWith('v3_cache_') || chave === 'v3_enterprise_db') {
+      localStorage.removeItem(chave);
+    }
+  });
+}
 
 function mostrarFeedbackAuth(msg, isError = true) {
   const el = document.getElementById('auth-feedback');
@@ -110,6 +121,7 @@ async function verificarSessao() {
     .single();
 
   if (error || !profile || profile.active === false) {
+    limparCachesLocais();
     await supabaseClient.auth.signOut();
     document.getElementById('auth-screen').style.display = 'flex';
     document.getElementById('app-screen').style.display = 'none';
@@ -147,6 +159,7 @@ async function fazerLogin(e) {
   btn.textContent = 'Autenticando...';
   mostrarFeedbackAuth('', false);
 
+  limparCachesLocais();
   const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
   btn.disabled = false;
@@ -170,10 +183,13 @@ async function recuperarSenha() {
 
 async function sairConta() {
   fecharMenuMobile();
+  clearTimeout(syncTimeout);
+  limparCachesLocais();
   await supabaseClient.auth.signOut();
   currentUser = null;
   currentProfile = null;
   activeStudentId = null;
+  db = criarAlunoBase('', '');
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('app-screen').style.display = 'none';
 }
@@ -186,7 +202,7 @@ function salvarDB() {
   } catch (e) {}
 
   clearTimeout(syncTimeout);
-  syncTimeout = setTimeout(() => sincronizarEstadoSupabase(), 600);
+  syncTimeout = setTimeout(() => sincronizarEstadoSupabase(), 500);
 }
 
 async function sincronizarEstadoSupabase() {
@@ -240,7 +256,7 @@ async function sincronizarEstadoSupabase() {
   if (existingD) {
     await supabaseClient.from('diets').update({
       meals: dietPayload,
-      calories_target: db.perfil.metaCal || 2300,
+      calories_target: Number(db.perfil.metaCal) || 2200,
       updated_at: new Date().toISOString()
     }).eq('id', existingD.id);
   } else {
@@ -249,7 +265,7 @@ async function sincronizarEstadoSupabase() {
       trainer_id: trainerId,
       title: 'V3_STATE_DIETS',
       meals: dietPayload,
-      calories_target: db.perfil.metaCal || 2300
+      calories_target: Number(db.perfil.metaCal) || 2200
     });
   }
 }
@@ -257,6 +273,7 @@ async function sincronizarEstadoSupabase() {
 async function carregarDadosAlunoSupabase(studentId) {
   activeStudentId = studentId;
   const perfilMeta = listaPerfisAutorizados.find(p => p.id === studentId) || currentProfile;
+  const nomePadrao = perfilMeta.full_name || perfilMeta.email.split('@')[0];
 
   const { data: wRow } = await supabaseClient
     .from('workouts')
@@ -275,11 +292,18 @@ async function carregarDadosAlunoSupabase(studentId) {
   if (wRow && wRow.exercises && wRow.exercises.perfil) {
     const w = wRow.exercises;
     const d = (dRow && dRow.meals) || {};
+    let avs = Array.isArray(w.avaliacoes) ? w.avaliacoes : [];
+
+    // Remove automaticamente eventual avaliação fictícia antiga (bf: 20, cintura: 88, quadril: 102, braco: 36)
+    if (avs.length === 1 && avs[0].bf === 20 && avs[0].cintura === 88 && avs[0].quadril === 102 && avs[0].braco === 36) {
+      avs = [];
+    }
+
     db = {
-      ...criarAlunoBase(perfilMeta.full_name, perfilMeta.email),
+      ...criarAlunoBase(nomePadrao, perfilMeta.email),
       xp: w.xp || 0,
-      perfil: { ...criarAlunoBase(perfilMeta.full_name, perfilMeta.email).perfil, ...w.perfil },
-      avaliacoes: Array.isArray(w.avaliacoes) && w.avaliacoes.length ? w.avaliacoes : criarAlunoBase(perfilMeta.full_name, perfilMeta.email).avaliacoes,
+      perfil: { ...criarAlunoBase(nomePadrao, perfilMeta.email).perfil, ...w.perfil },
+      avaliacoes: avs,
       treinos: w.treinos || [],
       historicoTreinos: w.historicoTreinos || [],
       corridas: w.corridas || [],
@@ -289,8 +313,7 @@ async function carregarDadosAlunoSupabase(studentId) {
       galeria: d.galeria || []
     };
   } else {
-    const cached = localStorage.getItem('v3_cache_' + studentId);
-    db = cached ? JSON.parse(cached) : criarAlunoBase(perfilMeta.full_name || perfilMeta.email.split('@')[0], perfilMeta.email);
+    db = criarAlunoBase(nomePadrao, perfilMeta.email);
     await sincronizarEstadoSupabase();
   }
 
@@ -298,8 +321,18 @@ async function carregarDadosAlunoSupabase(studentId) {
   atualizarTudo();
 }
 
-// ================= GESTÃO DE ALUNOS (ADMIN / COACH) =================
+// ================= GESTÃO DE ALUNOS (EXCLUSIVO ADMIN / TREINADOR) =================
 async function carregarListaAlunosSupabase() {
+  const isGestor = currentProfile.role === 'admin' || currentProfile.role === 'trainer';
+
+  if (!isGestor) {
+    // Aluno comum carrega estritamente apenas o próprio perfil
+    listaPerfisAutorizados = [currentProfile];
+    activeStudentId = currentProfile.id;
+    await carregarDadosAlunoSupabase(activeStudentId);
+    return;
+  }
+
   const { data: profiles } = await supabaseClient
     .from('profiles')
     .select('*')
@@ -324,14 +357,16 @@ async function carregarListaAlunosSupabase() {
 
 async function trocarAlunoAtivo(studentId) {
   fecharMenuMobile();
+  const sel = document.getElementById('active-student-select');
+  if (sel) sel.value = studentId;
   await carregarDadosAlunoSupabase(studentId);
 }
 
 async function cadastrarNovoAluno() {
   const nome = document.getElementById('novo-aluno-nome').value.trim();
   const email = document.getElementById('novo-aluno-email').value.trim().toLowerCase();
-  const peso = Number(document.getElementById('novo-aluno-peso').value) || 80;
-  const meta = Number(document.getElementById('novo-aluno-meta').value) || 75;
+  const pesoInput = document.getElementById('novo-aluno-peso').value.trim();
+  const metaInput = document.getElementById('novo-aluno-meta').value.trim();
 
   if (!email) return alert('Informe o e-mail do aluno já criado no Supabase.');
 
@@ -350,26 +385,53 @@ async function cadastrarNovoAluno() {
     );
   }
 
+  const nomeFinal = nome || perfilExistente.full_name || email.split('@')[0];
+
   await supabaseClient
     .from('profiles')
     .update({
-      full_name: nome || perfilExistente.full_name,
+      full_name: nomeFinal,
       trainer_id: currentProfile.id,
       active: true
     })
     .eq('id', perfilExistente.id);
 
   await carregarListaAlunosSupabase();
-  await carregarDadosAlunoSupabase(perfilExistente.id);
-  db.perfil.nome = nome || perfilExistente.full_name || email.split('@')[0];
-  db.perfil.metaPeso = meta;
-  if (db.avaliacoes.length) db.avaliacoes[0].peso = peso;
-  salvarDB();
+  await trocarAlunoAtivo(perfilExistente.id);
+
+  db.perfil.nome = nomeFinal;
+  db.perfil.metaPeso = metaInput ? Number(metaInput) : '';
+  db.avaliacoes = pesoInput && Number(pesoInput) > 0
+    ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
+    : [];
+
+  await sincronizarEstadoSupabase();
+  carregarFormularioPerfil();
   atualizarTudo();
 
   document.getElementById('novo-aluno-nome').value = '';
   document.getElementById('novo-aluno-email').value = '';
-  alert(`Aluno ${db.perfil.nome} vinculado com sucesso à sua carteira!`);
+  document.getElementById('novo-aluno-peso').value = '';
+  document.getElementById('novo-aluno-meta').value = '';
+  alert(`Aluno ${nomeFinal} vinculado com sucesso e com painel individual pronto!`);
+}
+
+async function zerarDadosAluno(studentId, nomeAluno) {
+  if (!confirm(`Tem certeza que deseja zerar todas as avaliações, treinos, corridas e refeições de "${nomeAluno}"?`)) return;
+
+  const alvo = listaPerfisAutorizados.find(p => p.id === studentId);
+  const baseZerada = criarAlunoBase(alvo?.full_name || nomeAluno, alvo?.email || '');
+
+  localStorage.removeItem('v3_cache_' + studentId);
+  await supabaseClient.from('assessments').delete().eq('student_id', studentId);
+
+  const anteriorId = activeStudentId;
+  activeStudentId = studentId;
+  db = baseZerada;
+  await sincronizarEstadoSupabase();
+
+  await trocarAlunoAtivo(anteriorId);
+  alert(`Todos os dados de "${nomeAluno}" foram zerados.`);
 }
 
 async function alternarStatusAluno(id, statusAtual) {
@@ -389,6 +451,7 @@ function renderizarAlunos() {
       <td>${p.active ? '✅ Ativo' : '⛔ Bloqueado'}</td>
       <td style="display:flex; gap:6px;">
         <button class="btn-outline" onclick="trocarAlunoAtivo('${p.id}'); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button>
+        <button class="btn-outline" onclick="zerarDadosAluno('${p.id}', '${(p.full_name || p.email).replace(/'/g, '')}')">Zerar Dados</button>
         ${p.id !== currentProfile?.id ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active})">${p.active ? 'Bloquear' : 'Ativar'}</button>` : ''}
       </td>
     </tr>
@@ -545,9 +608,11 @@ function renderizarTreinos() {
       </div>
     `).join('') || '<div class="card text-muted">Nenhum exercício cadastrado ainda. Adicione acima!</div>';
 
-  document.getElementById('historico-treinos').innerHTML = db.historicoTreinos.map(h => `
-    <tr><td>${h.data}</td><td>${h.divisao}</td><td>${h.exercicio}</td><td>${h.detalhe}</td><td><strong>${h.volume} kg</strong></td><td>RPE ${h.rpe}/10</td></tr>
-  `).join('');
+  document.getElementById('historico-treinos').innerHTML = db.historicoTreinos.length
+    ? db.historicoTreinos.map(h => `
+      <tr><td>${h.data}</td><td>${h.divisao}</td><td>${h.exercicio}</td><td>${h.detalhe}</td><td><strong>${h.volume} kg</strong></td><td>RPE ${h.rpe}/10</td></tr>
+    `).join('')
+    : '<tr><td colspan="6" style="text-align:center; color:#71717a;">Nenhuma sessão registrada ainda.</td></tr>';
 }
 
 function formatarPace(m) {
@@ -579,13 +644,15 @@ function renderizarCorridas() {
   document.getElementById('c-total-tempo').textContent = `${tmp} min`;
   document.getElementById('c-pace-medio').textContent = formatarPace(km > 0 ? tmp / km : 0);
   document.getElementById('c-qtd').textContent = db.corridas.length;
-  document.getElementById('historico-corridas').innerHTML = [...db.corridas].reverse().map(c => `
-    <tr>
-      <td>${c.data}</td><td>${c.tipo}</td><td>${c.distancia.toFixed(1)} km</td><td>${c.tempo} min</td>
-      <td><strong>${formatarPace(c.tempo / c.distancia)}</strong></td><td>${c.fc} bpm</td>
-      <td>${c.foto ? `<img src="${c.foto}" class="thumb-mini">` : '-'}</td>
-    </tr>
-  `).join('');
+  document.getElementById('historico-corridas').innerHTML = db.corridas.length
+    ? [...db.corridas].reverse().map(c => `
+      <tr>
+        <td>${c.data}</td><td>${c.tipo}</td><td>${c.distancia.toFixed(1)} km</td><td>${c.tempo} min</td>
+        <td><strong>${formatarPace(c.tempo / c.distancia)}</strong></td><td>${c.fc} bpm</td>
+        <td>${c.foto ? `<img src="${c.foto}" class="thumb-mini">` : '-'}</td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Nenhuma corrida registrada ainda.</td></tr>';
 
   const isLight = document.body.classList.contains('light-theme');
   const tickColor = isLight ? '#475569' : '#a1a1aa';
@@ -624,20 +691,26 @@ function renderizarAlimentacao() {
   const kcal = db.refeicoes.reduce((a, r) => a + r.kcal, 0);
   const prot = db.refeicoes.reduce((a, r) => a + r.prot, 0);
   const carb = db.refeicoes.reduce((a, r) => a + r.carb, 0);
-  document.getElementById('a-calorias').textContent = `${kcal} / ${db.perfil.metaCal} kcal`;
-  document.getElementById('a-proteina').textContent = `${prot} / ${db.perfil.metaProt} g`;
+  const metaCal = Number(db.perfil.metaCal) || 2200;
+  const metaProt = Number(db.perfil.metaProt) || 150;
+  const metaAgua = Number(db.perfil.metaAgua) || 2500;
+
+  document.getElementById('a-calorias').textContent = `${kcal} / ${metaCal} kcal`;
+  document.getElementById('a-proteina').textContent = `${prot} / ${metaProt} g`;
   document.getElementById('a-carbo').textContent = `${carb} g`;
-  document.getElementById('a-agua').textContent = `${db.aguaHoje} / ${db.perfil.metaAgua} ml`;
-  document.getElementById('bar-cal').style.width = Math.min(100, (kcal / db.perfil.metaCal) * 100) + '%';
-  document.getElementById('bar-prot').style.width = Math.min(100, (prot / db.perfil.metaProt) * 100) + '%';
-  document.getElementById('bar-agua').style.width = Math.min(100, (db.aguaHoje / db.perfil.metaAgua) * 100) + '%';
-  document.getElementById('lista-refeicoes').innerHTML = db.refeicoes.map((r, i) => `
-    <tr>
-      <td>${r.foto ? `<img src="${r.foto}" class="thumb-mini">` : '🍽️'}</td>
-      <td>${r.refeicao}</td><td>${r.alimento}</td><td>${r.kcal} kcal</td><td>${r.prot} g</td><td>${r.carb} g</td>
-      <td><button class="btn-danger-sm" onclick="db.refeicoes.splice(${i},1); salvarDB(); atualizarTudo();">✕</button></td>
-    </tr>
-  `).join('');
+  document.getElementById('a-agua').textContent = `${db.aguaHoje} / ${metaAgua} ml`;
+  document.getElementById('bar-cal').style.width = Math.min(100, (kcal / metaCal) * 100) + '%';
+  document.getElementById('bar-prot').style.width = Math.min(100, (prot / metaProt) * 100) + '%';
+  document.getElementById('bar-agua').style.width = Math.min(100, (db.aguaHoje / metaAgua) * 100) + '%';
+  document.getElementById('lista-refeicoes').innerHTML = db.refeicoes.length
+    ? db.refeicoes.map((r, i) => `
+      <tr>
+        <td>${r.foto ? `<img src="${r.foto}" class="thumb-mini">` : '🍽️'}</td>
+        <td>${r.refeicao}</td><td>${r.alimento}</td><td>${r.kcal} kcal</td><td>${r.prot} g</td><td>${r.carb} g</td>
+        <td><button class="btn-danger-sm" onclick="db.refeicoes.splice(${i},1); salvarDB(); atualizarTudo();">✕</button></td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Nenhuma refeição registrada hoje.</td></tr>';
 }
 
 // ================= LEITOR PDF, AVALIAÇÃO & COMPARATIVOS =================
@@ -675,11 +748,11 @@ async function lerPdfAvaliacao(event) {
 async function registrarAvaliacao() {
   const data = document.getElementById('e-data').value || new Date().toISOString().split('T')[0];
   const peso = Number(document.getElementById('e-peso').value);
-  const bf = Number(document.getElementById('e-bf').value);
-  const cintura = Number(document.getElementById('e-cintura').value);
-  const quadril = Number(document.getElementById('e-quadril').value);
+  const bf = Number(document.getElementById('e-bf').value) || 0;
+  const cintura = Number(document.getElementById('e-cintura').value) || 0;
+  const quadril = Number(document.getElementById('e-quadril').value) || 0;
   const braco = Number(document.getElementById('e-braco').value) || 0;
-  if (!peso || !bf || !cintura || !quadril) return alert('Preencha Peso, % Gordura, Cintura e Quadril.');
+  if (!peso) return alert('Preencha pelo menos o Peso (kg) para registrar a avaliação.');
 
   db.avaliacoes.push({ data, peso, bf, cintura, quadril, braco, fotos: { ...fotosTempAvaliacao } });
 
@@ -699,35 +772,76 @@ async function registrarAvaliacao() {
     document.getElementById('prev-' + a).style.display = 'none';
     document.getElementById('lbl-' + a).style.display = 'block';
   });
+  document.getElementById('e-peso').value = '';
+  document.getElementById('e-bf').value = '';
+  document.getElementById('e-cintura').value = '';
+  document.getElementById('e-quadril').value = '';
+  document.getElementById('e-braco').value = '';
+
   ganharXP(100);
   atualizarTudo();
   alert('Avaliação salva na nuvem!');
 }
 
 function renderizarAvaliacoes() {
-  const altM = db.perfil.altura / 100;
-  const u = db.avaliacoes[db.avaliacoes.length - 1];
-  const tmb = db.perfil.sexo === 'masculino'
-    ? (10 * u.peso) + (6.25 * db.perfil.altura) - (5 * db.perfil.idade) + 5
-    : (10 * u.peso) + (6.25 * db.perfil.altura) - (5 * db.perfil.idade) - 161;
-  const imc = u.peso / (altM * altM);
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const altM = db.perfil.altura ? Number(db.perfil.altura) / 100 : 0;
 
-  document.getElementById('calc-tmb').textContent = `${Math.round(tmb)} kcal`;
-  document.getElementById('calc-gasto').textContent = `${Math.round(tmb * 1.55)} kcal`;
-  document.getElementById('calc-imc-status').textContent = `${imc.toFixed(1)} (${imc < 25 ? 'Normal' : 'Sobrepeso'})`;
+  if (!temAv) {
+    document.getElementById('calc-tmb').textContent = '-- kcal';
+    document.getElementById('calc-gasto').textContent = '-- kcal';
+    document.getElementById('calc-imc-status').textContent = '--';
+    document.getElementById('historico-avaliacoes').innerHTML =
+      '<tr><td colspan="8" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
+
+    const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
+    if (sel1 && sel2) {
+      sel1.innerHTML = '<option value="">Sem avaliações</option>';
+      sel2.innerHTML = '<option value="">Sem avaliações</option>';
+    }
+    document.getElementById('resultado-comparativo').innerHTML =
+      '<div class="card text-muted" style="grid-column: 1 / -1;">Nenhuma avaliação registrada para este atleta ainda.</div>';
+    document.getElementById('comparativo-fotos-box').innerHTML = '';
+    document.getElementById('analise-automatica-comp').innerHTML =
+      '<h4>Diagnóstico Comparativo</h4><p class="text-muted">Adicione avaliações físicas na aba Avaliação & PDF para comparar a evolução.</p>';
+    return;
+  }
+
+  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  if (altM > 0 && db.perfil.idade) {
+    const tmb = db.perfil.sexo === 'masculino'
+      ? (10 * u.peso) + (6.25 * Number(db.perfil.altura)) - (5 * Number(db.perfil.idade)) + 5
+      : (10 * u.peso) + (6.25 * Number(db.perfil.altura)) - (5 * Number(db.perfil.idade)) - 161;
+    document.getElementById('calc-tmb').textContent = `${Math.round(tmb)} kcal`;
+    document.getElementById('calc-gasto').textContent = `${Math.round(tmb * 1.55)} kcal`;
+  } else {
+    document.getElementById('calc-tmb').textContent = '-- kcal';
+    document.getElementById('calc-gasto').textContent = '-- kcal';
+  }
+
+  if (altM > 0) {
+    const imc = u.peso / (altM * altM);
+    document.getElementById('calc-imc-status').textContent = `${imc.toFixed(1)} (${imc < 25 ? 'Normal' : 'Sobrepeso'})`;
+  } else {
+    document.getElementById('calc-imc-status').textContent = '--';
+  }
 
   document.getElementById('historico-avaliacoes').innerHTML = [...db.avaliacoes].reverse().map(av => `
     <tr>
-      <td>${av.data}</td><td>${av.peso.toFixed(1)} kg</td><td>${av.bf.toFixed(1)}%</td>
-      <td>${(av.peso * (1 - av.bf / 100)).toFixed(1)} kg</td><td>${(av.peso / (altM * altM)).toFixed(1)}</td>
-      <td>${av.cintura} cm</td><td>${(av.cintura / av.quadril).toFixed(2)}</td>
+      <td>${av.data}</td>
+      <td>${av.peso.toFixed(1)} kg</td>
+      <td>${av.bf ? av.bf.toFixed(1) + '%' : '--'}</td>
+      <td>${av.bf ? (av.peso * (1 - av.bf / 100)).toFixed(1) + ' kg' : '--'}</td>
+      <td>${altM > 0 ? (av.peso / (altM * altM)).toFixed(1) : '--'}</td>
+      <td>${av.cintura ? av.cintura + ' cm' : '--'}</td>
+      <td>${av.cintura && av.quadril ? (av.cintura / av.quadril).toFixed(2) : '--'}</td>
       <td>${av.fotos ? Object.keys(av.fotos).length : 0} foto(s)</td>
     </tr>
   `).join('');
 
   const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
   if (sel1 && sel2) {
-    const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso}kg / ${a.bf}%)</option>`).join('');
+    const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso}kg${a.bf ? ' / ' + a.bf + '%' : ''})</option>`).join('');
     sel1.innerHTML = opts; sel2.innerHTML = opts;
     sel1.value = 0; sel2.value = db.avaliacoes.length - 1;
     gerarComparativo();
@@ -735,6 +849,7 @@ function renderizarAvaliacoes() {
 }
 
 function gerarComparativo() {
+  if (!db.avaliacoes || db.avaliacoes.length === 0) return;
   const av1 = db.avaliacoes[Number(document.getElementById('comp-av1').value)];
   const av2 = db.avaliacoes[Number(document.getElementById('comp-av2').value)];
   if (!av1 || !av2) return;
@@ -790,28 +905,43 @@ function renderizarAnalitico() {
 }
 
 function gerarAnaliseIA() {
-  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
   const protHoje = db.refeicoes.reduce((a, r) => a + r.prot, 0);
   const totalKm = db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1);
+  const compTxt = u
+    ? `Peso em <strong>${u.peso} kg</strong>${u.bf ? ` com <strong>${u.bf}%</strong> de gordura corporal` : ''}.`
+    : 'Nenhuma avaliação física registrada ainda.';
+
   document.getElementById('ia-relatorio-automatico').innerHTML = `
-• <strong>Composição Atual:</strong> Peso em <strong>${u.peso} kg</strong> com <strong>${u.bf}%</strong> de gordura corporal.<br>
-• <strong>Aderência Nutricional:</strong> Você consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
+• <strong>Composição Atual:</strong> ${compTxt}<br>
+• <strong>Aderência Nutricional:</strong> Consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt || 150}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
 • <strong>Volume de Treino:</strong> ${db.historicoTreinos.length} sessões de força concluídas e ${totalKm} km acumulados na corrida.
   `;
 }
 
 function perguntarIA(tema) {
   const box = document.getElementById('ia-resposta-chat');
-  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
   const protHoje = db.refeicoes.reduce((a, r) => a + r.prot, 0);
+
   if (tema === 'overtraining') {
     const rpeMedio = db.historicoTreinos.length ? (db.historicoTreinos.reduce((a, h) => a + h.rpe, 0) / db.historicoTreinos.length).toFixed(1) : 0;
     box.innerHTML = `<strong>Análise de Fadiga:</strong> Seu RPE médio registrado é <strong>${rpeMedio}/10</strong>. ${rpeMedio > 8.5 ? 'Atenção: intensidade muito alta! Considere um dia regenerativo.' : 'Nível de esforço equilibrado e seguro para progressão de carga.'}`;
   } else if (tema === 'macros') {
+    if (!u) {
+      box.innerHTML = '<strong>Análise Proteica:</strong> Registre primeiro seu peso na aba <strong>Avaliação & PDF</strong> para calcular a meta diária exata de proteínas.';
+      return;
+    }
     const ideal = Math.round(u.peso * 1.8);
     box.innerHTML = `<strong>Análise Proteica:</strong> Para o seu peso atual (${u.peso} kg), a ingestão ideal gira em torno de <strong>${ideal}g/dia</strong>. Hoje você já atingiu <strong>${protHoje}g</strong>.`;
   } else {
-    const falta = (u.peso - db.perfil.metaPeso).toFixed(1);
+    if (!u || !db.perfil.metaPeso) {
+      box.innerHTML = '<strong>Projeção de Meta:</strong> Preencha sua <strong>Meta de Peso</strong> no Perfil e registre seu peso atual na aba <strong>Avaliação & PDF</strong> para projetar o prazo.';
+      return;
+    }
+    const falta = (u.peso - Number(db.perfil.metaPeso)).toFixed(1);
     box.innerHTML = `<strong>Projeção de Meta:</strong> Faltam <strong>${falta} kg</strong> para sua meta de ${db.perfil.metaPeso} kg. Mantendo um ritmo saudável de 0,5 kg por semana, você atingirá o objetivo em aproximadamente <strong>${Math.max(1, Math.round(Math.abs(falta) / 0.5))} semanas</strong>.`;
   }
 }
@@ -827,14 +957,16 @@ function adicionarEventoCalendario() {
 }
 
 function renderizarCalendario() {
-  document.getElementById('lista-calendario').innerHTML = db.calendario.map((ev, i) => `
-    <tr>
-      <td>${ev.data}</td><td>${ev.tipo}</td>
-      <td style="${ev.concluido ? 'text-decoration:line-through; color:#71717a;' : ''}">${ev.titulo}</td>
-      <td>${ev.concluido ? '✅ Concluído' : '⏳ Planejado'}</td>
-      <td><button class="btn-outline" onclick="db.calendario[${i}].concluido=!db.calendario[${i}].concluido; salvarDB(); renderizarCalendario();">Alternar</button></td>
-    </tr>
-  `).join('');
+  document.getElementById('lista-calendario').innerHTML = db.calendario.length
+    ? db.calendario.map((ev, i) => `
+      <tr>
+        <td>${ev.data}</td><td>${ev.tipo}</td>
+        <td style="${ev.concluido ? 'text-decoration:line-through; color:#71717a;' : ''}">${ev.titulo}</td>
+        <td>${ev.concluido ? '✅ Concluído' : '⏳ Planejado'}</td>
+        <td><button class="btn-outline" onclick="db.calendario[${i}].concluido=!db.calendario[${i}].concluido; salvarDB(); renderizarCalendario();">Alternar</button></td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma atividade agendada.</td></tr>';
 }
 
 function renderizarGamificacao() {
@@ -847,7 +979,7 @@ function renderizarGamificacao() {
     { nome: 'Primeiro Treino', desc: 'Registrou sua primeira sessão', ok: db.historicoTreinos.length >= 1 },
     { nome: 'Corredor Ativo', desc: 'Completou 1 corrida', ok: db.corridas.length >= 1 },
     { nome: 'Evolução Visual', desc: 'Publicou foto na galeria', ok: db.galeria.length >= 1 },
-    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: db.aguaHoje >= db.perfil.metaAgua },
+    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: db.aguaHoje >= (Number(db.perfil.metaAgua) || 2500) },
     { nome: 'Avaliação em Dia', desc: '2+ avaliações registradas', ok: db.avaliacoes.length >= 2 },
     { nome: 'Atleta Elite V3', desc: 'Alcançou 500 XP', ok: db.xp >= 500 }
   ];
@@ -863,29 +995,35 @@ function renderizarGamificacao() {
 }
 
 function renderizarRelatorio() {
-  const u = db.avaliacoes[db.avaliacoes.length - 1];
-  const mMagra = (u.peso * (1 - u.bf / 100)).toFixed(1);
+  const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+  const mMagra = u && u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--';
   document.getElementById('folha-impressao').innerHTML = `
     <h2>V3 FITNESS — RELATÓRIO OFICIAL DE ACOMPANHAMENTO</h2>
-    <p><strong>Atleta:</strong> ${db.perfil.nome} | <strong>Altura:</strong> ${db.perfil.altura} cm | <strong>Objetivo:</strong> ${db.perfil.objetivos || '-'}</p>
+    <p><strong>Atleta:</strong> ${db.perfil.nome} | <strong>Altura:</strong> ${db.perfil.altura ? db.perfil.altura + ' cm' : '--'} | <strong>Objetivo:</strong> ${db.perfil.objetivos || '-'}</p>
     <table><tr><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>Cintura</th><th>XP Acumulado</th></tr>
-    <tr><td>${u.peso} kg</td><td>${u.bf}%</td><td>${mMagra} kg</td><td>${u.cintura} cm</td><td>${db.xp} XP</td></tr></table>
+    <tr>
+      <td>${u ? u.peso.toFixed(1) + ' kg' : '--'}</td>
+      <td>${u && u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
+      <td>${mMagra}</td>
+      <td>${u && u.cintura ? u.cintura + ' cm' : '--'}</td>
+      <td>${db.xp} XP</td>
+    </tr></table>
   `;
 }
 
 function carregarFormularioPerfil() {
   const p = db.perfil;
-  document.getElementById('p-nome').value = p.nome;
-  document.getElementById('p-sexo').value = p.sexo;
-  document.getElementById('p-idade').value = p.idade;
+  document.getElementById('p-nome').value = p.nome || '';
+  document.getElementById('p-sexo').value = p.sexo || 'masculino';
+  document.getElementById('p-idade').value = p.idade || '';
   document.getElementById('p-telefone').value = p.telefone || '';
-  document.getElementById('p-altura').value = p.altura;
-  document.getElementById('p-meta-peso').value = p.metaPeso;
-  document.getElementById('p-meta-agua').value = p.metaAgua;
-  document.getElementById('p-meta-prot').value = p.metaProt;
-  document.getElementById('p-meta-cal').value = p.metaCal;
-  document.getElementById('p-evento-nome').value = p.eventoNome;
-  document.getElementById('p-evento-data').value = p.eventoData;
+  document.getElementById('p-altura').value = p.altura || '';
+  document.getElementById('p-meta-peso').value = p.metaPeso || '';
+  document.getElementById('p-meta-agua').value = p.metaAgua || 2500;
+  document.getElementById('p-meta-prot').value = p.metaProt || 150;
+  document.getElementById('p-meta-cal').value = p.metaCal || 2200;
+  document.getElementById('p-evento-nome').value = p.eventoNome || 'Meu Objetivo';
+  document.getElementById('p-evento-data').value = p.eventoData || '2026-12-31';
   document.getElementById('p-objetivos').value = p.objetivos || '';
   document.getElementById('p-lesoes').value = p.lesoes || '';
   document.getElementById('p-restricoes').value = p.restricoes || '';
@@ -897,14 +1035,14 @@ async function salvarPerfil() {
     ...db.perfil,
     nome: document.getElementById('p-nome').value || 'Atleta V3',
     sexo: document.getElementById('p-sexo').value,
-    idade: Number(document.getElementById('p-idade').value) || 25,
+    idade: document.getElementById('p-idade').value ? Number(document.getElementById('p-idade').value) : '',
     telefone: document.getElementById('p-telefone').value,
-    altura: Number(document.getElementById('p-altura').value) || 175,
-    metaPeso: Number(document.getElementById('p-meta-peso').value) || 75,
+    altura: document.getElementById('p-altura').value ? Number(document.getElementById('p-altura').value) : '',
+    metaPeso: document.getElementById('p-meta-peso').value ? Number(document.getElementById('p-meta-peso').value) : '',
     metaAgua: Number(document.getElementById('p-meta-agua').value) || 2500,
     metaProt: Number(document.getElementById('p-meta-prot').value) || 150,
     metaCal: Number(document.getElementById('p-meta-cal').value) || 2200,
-    eventoNome: document.getElementById('p-evento-nome').value || 'Meta Principal',
+    eventoNome: document.getElementById('p-evento-nome').value || 'Meu Objetivo',
     eventoData: document.getElementById('p-evento-data').value || '2026-12-31',
     objetivos: document.getElementById('p-objetivos').value,
     lesoes: document.getElementById('p-lesoes').value,
@@ -936,7 +1074,7 @@ function importarBackup(event) {
   reader.onload = (e) => {
     try {
       const parsed = JSON.parse(e.target.result);
-      if (!parsed.perfil || !parsed.avaliacoes) return alert('Arquivo de backup inválido.');
+      if (!parsed.perfil || !Array.isArray(parsed.avaliacoes)) return alert('Arquivo de backup inválido.');
       db = parsed;
       salvarDB();
       carregarFormularioPerfil();
@@ -951,34 +1089,51 @@ function importarBackup(event) {
 
 // ================= ATUALIZAÇÃO GERAL & GRÁFICOS =================
 function atualizarTudo() {
-  const u = db.avaliacoes[db.avaliacoes.length - 1];
-  const ant = db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
-  const altM = (db.perfil.altura || 175) / 100;
-  const mGorda = u.peso * (u.bf / 100);
-  const mMagra = u.peso - mGorda;
-  const imc = u.peso / (altM * altM);
-  const rcq = u.quadril ? (u.cintura / u.quadril) : 0;
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+  const ant = temAv && db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
+  const altM = db.perfil.altura ? Number(db.perfil.altura) / 100 : 0;
 
   const avatarUrl = db.perfil.foto || `https://ui-avatars.com/api/?name=${encodeURIComponent(db.perfil.nome)}&background=10b981&color=fff`;
   document.getElementById('header-avatar').src = avatarUrl;
   document.getElementById('perfil-preview-foto').src = avatarUrl;
   document.getElementById('header-nome-usuario').textContent = db.perfil.nome;
 
-  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Projeto Evolução 360';
+  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Meu Objetivo';
   document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
   const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
   document.getElementById('dash-dias-restantes').textContent = dias;
 
-  document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
-  const diffPeso = u.peso - ant.peso;
-  document.getElementById('d-diff-peso').textContent = diffPeso !== 0 ? `${diffPeso > 0 ? '+' : ''}${diffPeso.toFixed(1)} kg vs anterior` : 'Base inicial';
-  document.getElementById('d-meta-peso').textContent = `${Number(db.perfil.metaPeso).toFixed(1)} kg`;
-  document.getElementById('d-bf').textContent = `${u.bf.toFixed(1)} %`;
-  document.getElementById('d-magra').textContent = `${mMagra.toFixed(1)} kg`;
-  document.getElementById('d-gorda').textContent = `${mGorda.toFixed(1)} kg`;
-  document.getElementById('d-imc').textContent = imc.toFixed(1);
-  document.getElementById('d-cintura').textContent = `${u.cintura} cm`;
-  document.getElementById('d-rcq').textContent = rcq.toFixed(2);
+  document.getElementById('d-meta-peso').textContent = db.perfil.metaPeso ? `${Number(db.perfil.metaPeso).toFixed(1)} kg` : '-- kg';
+
+  let mGorda = 0;
+  let mMagra = 0;
+
+  if (temAv) {
+    mGorda = u.bf ? u.peso * (u.bf / 100) : 0;
+    mMagra = u.bf ? u.peso - mGorda : 0;
+    const imc = altM > 0 ? u.peso / (altM * altM) : 0;
+    const rcq = u.cintura && u.quadril ? (u.cintura / u.quadril) : 0;
+
+    document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
+    const diffPeso = u.peso - ant.peso;
+    document.getElementById('d-diff-peso').textContent = diffPeso !== 0 ? `${diffPeso > 0 ? '+' : ''}${diffPeso.toFixed(1)} kg vs anterior` : 'Base inicial';
+    document.getElementById('d-bf').textContent = u.bf ? `${u.bf.toFixed(1)} %` : '-- %';
+    document.getElementById('d-magra').textContent = u.bf ? `${mMagra.toFixed(1)} kg` : '-- kg';
+    document.getElementById('d-gorda').textContent = u.bf ? `${mGorda.toFixed(1)} kg` : '-- kg';
+    document.getElementById('d-imc').textContent = imc > 0 ? imc.toFixed(1) : '--';
+    document.getElementById('d-cintura').textContent = u.cintura ? `${u.cintura} cm` : '-- cm';
+    document.getElementById('d-rcq').textContent = rcq > 0 ? rcq.toFixed(2) : '--';
+  } else {
+    document.getElementById('d-peso').textContent = '-- kg';
+    document.getElementById('d-diff-peso').textContent = 'Sem avaliação registrada';
+    document.getElementById('d-bf').textContent = '-- %';
+    document.getElementById('d-magra').textContent = '-- kg';
+    document.getElementById('d-gorda').textContent = '-- kg';
+    document.getElementById('d-imc').textContent = '--';
+    document.getElementById('d-cintura').textContent = '-- cm';
+    document.getElementById('d-rcq').textContent = '--';
+  }
 
   document.getElementById('d-treinos').textContent = db.historicoTreinos.length;
   document.getElementById('d-km').textContent = `${db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1)} km`;
