@@ -6,64 +6,31 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-  <!-- ================= TELA DE LOGIN / CADASTRO / RECUPERAÇÃO ================= -->
+  <!-- ================= TELA DE LOGIN PRIVADA ================= -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
       <div class="auth-logo">
         <div class="logo-icon">V3</div>
         <h2>V3 Fitness</h2>
-        <p class="text-muted">Plataforma Integrada de Treino, Nutrição e Evolução</p>
-      </div>
-
-      <div class="auth-tabs">
-        <button id="tab-login" class="auth-tab active" onclick="alternarAuth('login')">Entrar</button>
-        <button id="tab-register" class="auth-tab" onclick="alternarAuth('register')">Criar Conta</button>
+        <p class="text-muted">Acesso Restrito • Treinadores e Alunos Autorizados</p>
       </div>
 
       <form id="form-login" onsubmit="fazerLogin(event)">
         <div class="input-group">
-          <label>E-mail</label>
-          <input type="email" id="login-email" placeholder="atleta@v3fitness.com" required>
+          <label>E-mail cadastrado</label>
+          <input type="email" id="login-email" placeholder="seu@email.com" required>
         </div>
         <div class="input-group">
           <label>Senha</label>
           <input type="password" id="login-senha" placeholder="••••••••" required>
         </div>
-        <div class="input-group">
-          <label>Perfil de Acesso</label>
-          <select id="login-role">
-            <option value="aluno">Atleta / Aluno</option>
-            <option value="coach">Treinador / Administrador (Coach)</option>
-          </select>
-        </div>
-        <button type="submit" class="btn-emerald w-full">Entrar na Plataforma</button>
-        <button type="button" class="btn-outline w-full" style="margin-top:8px;" onclick="entrarDemo()">⚡ Acesso Rápido (Modo Demonstração)</button>
-      </form>
-
-      <form id="form-register" style="display:none;" onsubmit="fazerCadastro(event)">
-        <div class="input-group">
-          <label>Nome Completo</label>
-          <input type="text" id="reg-nome" placeholder="Ex: Victor Silva" required>
-        </div>
-        <div class="input-group">
-          <label>E-mail</label>
-          <input type="email" id="reg-email" placeholder="seu@email.com" required>
-        </div>
-        <div class="input-group">
-          <label>Perfil</label>
-          <select id="reg-role">
-            <option value="aluno">Atleta / Aluno</option>
-            <option value="coach">Treinador / Personal</option>
-          </select>
-        </div>
-        <div class="input-group">
-          <label>Criar Senha</label>
-          <input type="password" id="reg-senha" placeholder="Mínimo 4 caracteres" required>
-        </div>
-        <button type="submit" class="btn-emerald w-full">Criar Conta e Entrar</button>
+        <button type="submit" id="btn-login-submit" class="btn-emerald w-full">Entrar na Plataforma</button>
+        <button type="button" class="btn-outline w-full" style="margin-top:8px;" onclick="recuperarSenha()">Esqueci minha senha</button>
+        <div id="auth-feedback" style="margin-top:12px; font-size:13px; text-align:center;"></div>
       </form>
     </div>
   </div>
@@ -82,8 +49,8 @@
           </div>
         </div>
 
-        <!-- Seletor de Aluno Ativo (Quando em modo Coach ou Multi-usuário) -->
-        <div class="student-switcher">
+        <!-- Seletor de Aluno Ativo (Visível apenas para Admin e Treinadores) -->
+        <div id="student-switcher-box" class="student-switcher">
           <label class="card-label" style="font-size:10px; margin-bottom:4px;">ATLETA ATIVO</label>
           <select id="active-student-select" onchange="trocarAlunoAtivo(this.value)"></select>
         </div>
@@ -116,7 +83,7 @@
           <button class="menu-btn" onclick="mudarAba('calendario', this)">📅 Calendário</button>
           <button class="menu-btn" onclick="mudarAba('gamificacao', this)">🏆 Gamificação</button>
           <button class="menu-btn" onclick="mudarAba('assistente', this)">🤖 Assistente IA</button>
-          <button class="menu-btn" onclick="mudarAba('alunos', this)">👥 Alunos & Convites</button>
+          <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Alunos & Convites</button>
           <button class="menu-btn" onclick="mudarAba('relatorios', this)">🖨️ Relatórios</button>
         </nav>
       </div>
@@ -312,7 +279,7 @@
         <div class="card" style="margin-top:20px;" id="analise-automatica-comp"></div>
       </section>
 
-      <!-- ================= 5. TREINOS (COM FOTO DO EXERCÍCIO + CRONÔMETRO) ================= -->
+      <!-- ================= 5. TREINOS ================= -->
       <section id="aba-treinos" class="aba">
         <div class="card workout-timer-bar">
           <div>
@@ -365,7 +332,7 @@
         </div>
       </section>
 
-      <!-- ================= 6. CORRIDA (COM FOTO DO PERCURSO/RELÓGIO) ================= -->
+      <!-- ================= 6. CORRIDA ================= -->
       <section id="aba-corrida" class="aba">
         <div class="cards-grid-4">
           <div class="card"><span class="card-label">Distância Total</span><h3 id="c-total-km" class="card-valor">0.0 km</h3></div>
@@ -396,7 +363,7 @@
         </div>
       </section>
 
-      <!-- ================= 7. ALIMENTAÇÃO (COM FOTO DO PRATO) ================= -->
+      <!-- ================= 7. ALIMENTAÇÃO ================= -->
       <section id="aba-alimentacao" class="aba">
         <div class="cards-grid-4">
           <div class="card"><span class="card-label">Calorias Hoje</span><h3 id="a-calorias" class="card-valor">0 kcal</h3><div class="progress-bar"><div id="bar-cal" class="progress-fill-emerald"></div></div></div>
@@ -427,7 +394,7 @@
         </div>
       </section>
 
-      <!-- ================= 8. EVOLUÇÃO CORPORAL (GALERIA) ================= -->
+      <!-- ================= 8. EVOLUÇÃO CORPORAL ================= -->
       <section id="aba-evolucao" class="aba">
         <div class="card form-card">
           <h3>Publicar Foto na Galeria de Evolução</h3>
@@ -515,22 +482,32 @@
         </div>
       </section>
 
-      <!-- ================= 13. ALUNOS & CONVITES (COACH) ================= -->
+      <!-- ================= 13. ALUNOS & CONVITES (ADMIN / COACH) ================= -->
       <section id="aba-alunos" class="aba">
         <div class="card form-card">
-          <h3>Cadastrar / Convidar Novo Aluno</h3>
+          <div class="card-header-flex">
+            <div>
+              <span class="badge-emerald">GESTÃO DE ACESSOS AUTORIZADOS</span>
+              <h3 style="margin-top:6px;">Vincular ou Convidar Aluno</h3>
+            </div>
+            <a href="https://supabase.com/dashboard/project/ttnlrezqwaebooltxlnl/auth/users" target="_blank" class="btn-emerald" style="text-decoration:none;">+ Criar Login no Supabase</a>
+          </div>
+          <p class="text-muted" style="margin-bottom:12px; font-size:13px;">
+            Como o cadastro público está bloqueado por segurança, crie o e-mail e senha do aluno no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule-o abaixo ou clique em <strong>Sincronizar Carteira</strong>.
+          </p>
           <div class="form-row">
             <input type="text" id="novo-aluno-nome" placeholder="Nome do Aluno">
-            <input type="email" id="novo-aluno-email" placeholder="E-mail do Aluno">
+            <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase">
             <input type="number" step="0.1" id="novo-aluno-peso" placeholder="Peso Inicial (kg)">
             <input type="number" step="0.1" id="novo-aluno-meta" placeholder="Meta de Peso (kg)">
-            <button class="btn-emerald" onclick="cadastrarNovoAluno()">+ Cadastrar Aluno</button>
+            <button class="btn-emerald" onclick="cadastrarNovoAluno()">Vincular Aluno</button>
+            <button class="btn-outline" onclick="carregarListaAlunosSupabase()">🔄 Sincronizar Carteira</button>
           </div>
         </div>
         <div class="card">
-          <h4>Carteira de Alunos Ativos</h4>
+          <h4>Carteira de Usuários Autorizados</h4>
           <table class="tabela">
-            <thead><tr><th>Aluno</th><th>E-mail</th><th>Peso Atual</th><th>Meta</th><th>Treinos</th><th>XP</th><th>Ação</th></tr></thead>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ação</th></tr></thead>
             <tbody id="tabela-alunos"></tbody>
           </table>
         </div>
