@@ -51,6 +51,101 @@
       white-space: nowrap;
     }
 
+    /* ================= VISUALIZADOR 360° & COMPARATIVO DE FOTOS ================= */
+    .v360-stage {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      height: 380px;
+      margin: 14px auto;
+      border-radius: 14px;
+      border: 1px solid #27272a;
+      background: radial-gradient(circle at center, rgba(16, 185, 129, 0.08) 0%, rgba(9, 9, 11, 0.9) 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+      touch-action: pan-y;
+    }
+
+    .v360-stage:active {
+      cursor: grabbing;
+    }
+
+    .v360-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    .v360-hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .v360-pill {
+      background: rgba(9, 9, 11, 0.78);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .v360-ring {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(9, 9, 11, 0.78);
+      color: #10b981;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    .comp-pair-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .comp-photo-slot {
+      border: 1px dashed #3f3f46;
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: rgba(24, 24, 27, 0.4);
+    }
+
+    .comp-photo-slot img {
+      width: 100%;
+      height: 220px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-top: 6px;
+    }
+
     /* ================= TEMA CLARO (LIGHT MODE) ================= */
     body.light-theme {
       background-color: #f1f5f9 !important;
@@ -69,6 +164,16 @@
       border-color: #e2e8f0 !important;
       color: #0f172a !important;
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+    }
+
+    body.light-theme .v360-stage {
+      background: radial-gradient(circle at center, rgba(16, 185, 129, 0.1) 0%, #e2e8f0 100%) !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme .comp-photo-slot {
+      background: #f8fafc !important;
+      border-color: #cbd5e1 !important;
     }
 
     body.light-theme .sidebar {
@@ -577,15 +682,29 @@
       <!-- ================= 4. COMPARATIVOS ================= -->
       <section id="aba-comparativos" class="aba">
         <div class="card form-card">
-          <h3>Comparativo Lado a Lado (Métricas & Fotos Antes/Depois)</h3>
+          <h3>Comparativo de Avaliações Físicas (Métricas & 4 Ângulos)</h3>
           <div class="form-row">
-            <div style="flex:1;"><label class="card-label">Avaliação Inicial</label><select id="comp-av1" onchange="gerarComparativo()"></select></div>
-            <div style="flex:1;"><label class="card-label">Avaliação Comparada</label><select id="comp-av2" onchange="gerarComparativo()"></select></div>
+            <div style="flex:1;"><label class="card-label">Avaliação Inicial (Antes)</label><select id="comp-av1" onchange="gerarComparativo()"></select></div>
+            <div style="flex:1;"><label class="card-label">Avaliação Comparada (Depois)</label><select id="comp-av2" onchange="gerarComparativo()"></select></div>
           </div>
         </div>
+
         <div id="resultado-comparativo" class="cards-grid-4"></div>
-        <div id="comparativo-fotos-box" class="cards-grid-2" style="margin-top:20px;"></div>
+
+        <h4 class="section-title">Comparativo Fotográfico por Ângulo (Antes vs. Depois)</h4>
+        <div id="comparativo-fotos-box" class="cards-grid-2"></div>
+
         <div class="card" style="margin-top:20px;" id="analise-automatica-comp"></div>
+
+        <div class="card form-card" style="margin-top:20px;">
+          <h3>Comparativo Livre — Fotos da Galeria de Evolução</h3>
+          <p class="text-muted" style="margin-bottom:10px; font-size:13px;">Compare quaisquer duas fotos registradas na aba Evolução Corporal, mesmo sem avaliação física completa.</p>
+          <div class="form-row">
+            <div style="flex:1;"><label class="card-label">Foto 1 (Antes)</label><select id="comp-gal-1" onchange="gerarComparativoGaleria()"></select></div>
+            <div style="flex:1;"><label class="card-label">Foto 2 (Depois)</label><select id="comp-gal-2" onchange="gerarComparativoGaleria()"></select></div>
+          </div>
+          <div id="comparativo-galeria-box" class="cards-grid-2" style="margin-top:14px;"></div>
+        </div>
       </section>
 
       <!-- ================= 5. TREINOS ================= -->
@@ -703,8 +822,39 @@
         </div>
       </section>
 
-      <!-- ================= 8. EVOLUÇÃO CORPORAL ================= -->
+      <!-- ================= 8. EVOLUÇÃO CORPORAL & VISUALIZADOR 360° ================= -->
       <section id="aba-evolucao" class="aba">
+        <div class="card form-card">
+          <div class="card-header-flex">
+            <div>
+              <span class="badge-emerald">VISUALIZAÇÃO INTERATIVA 360°</span>
+              <h3 style="margin-top:6px;">Visão Giratória 360° do Atleta</h3>
+              <p class="text-muted" style="font-size:13px;">Arraste a imagem para os lados com o dedo ou mouse para girar entre Frente, Lado Direito, Costas e Lado Esquerdo.</p>
+            </div>
+            <select id="v360-fonte" style="max-width:260px;" onchange="renderizarVisualizador360()">
+              <option value="galeria">Últimas Fotos de Cada Ângulo</option>
+            </select>
+          </div>
+
+          <div id="v360-stage" class="v360-stage">
+            <div class="v360-hud-top">
+              <span id="v360-angulo-badge" class="v360-pill">0° • Frente</span>
+              <span id="v360-data-badge" class="v360-pill">--</span>
+            </div>
+            <div id="v360-conteudo" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:16px; text-align:center;"></div>
+            <div class="v360-ring">⟲ Arraste para girar 360° ⟳</div>
+          </div>
+
+          <div style="max-width:420px; margin:0 auto;">
+            <input type="range" id="v360-slider" min="0" max="3" step="1" value="0" style="width:100%; margin-bottom:10px;" oninput="definirIndice360(Number(this.value))">
+            <div class="form-row">
+              <button type="button" class="btn-outline" onclick="girarPasso360(-1)">⟲ Girar Esq</button>
+              <button type="button" id="btn-auto-360" class="btn-emerald" onclick="alternarAutoGiro360()">▶ Girar 360° Automático</button>
+              <button type="button" class="btn-outline" onclick="girarPasso360(1)">⟳ Girar Dir</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card form-card">
           <h3>Publicar Foto na Galeria de Evolução</h3>
           <div class="form-row">
