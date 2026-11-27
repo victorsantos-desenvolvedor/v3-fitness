@@ -1,156 +1,364 @@
+const SUPABASE_URL = 'https://ttnlrezqwaebooltxlnl.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_cyf4sZk8JJzwbsLqhuVLpA_KDOmxopI';
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
 
-function criarAlunoBase(nome, email, peso, metaPeso) {
+function criarAlunoBase(nome, email, peso = 80.0, metaPeso = 75.0) {
   return {
-    xp: 220,
+    xp: 0,
     perfil: {
-      nome, email, telefone: '', foto: '', sexo: 'masculino', idade: 26, altura: 176,
-      metaPeso, metaAgua: 2500, metaProt: 160, metaCal: 2300,
-      eventoNome: 'Projeto Evolução 360', eventoData: '2026-12-31',
-      objetivos: 'Recomposição corporal e performance', lesoes: '', restricoes: '', rotina: '5x semana'
+      nome: nome || 'Atleta V3',
+      email: email || '',
+      telefone: '',
+      foto: '',
+      sexo: 'masculino',
+      idade: 26,
+      altura: 176,
+      metaPeso,
+      metaAgua: 2500,
+      metaProt: 160,
+      metaCal: 2300,
+      eventoNome: 'Projeto Evolução 360',
+      eventoData: '2026-12-31',
+      objetivos: 'Recomposição corporal e performance',
+      lesoes: '',
+      restricoes: '',
+      rotina: '5x semana'
     },
     avaliacoes: [
-      { data: '2026-10-15', peso: peso + 3.4, bf: 23.5, cintura: 94, quadril: 106, braco: 37.5, fotos: {} },
-      { data: '2026-11-26', peso, bf: 20.8, cintura: 90, quadril: 104, braco: 38.5, fotos: {} }
+      { data: new Date().toISOString().split('T')[0], peso, bf: 20.0, cintura: 88, quadril: 102, braco: 36.0, fotos: {} }
     ],
     galeria: [],
-    treinos: [
-      { divisao: 'Treino A - Peito e Tríceps', exercicio: 'Supino Reto Barra', series: 4, reps: 10, carga: 40, foto: '' },
-      { divisao: 'Treino B - Costas e Bíceps', exercicio: 'Puxada Alta Frente', series: 4, reps: 12, carga: 55, foto: '' },
-      { divisao: 'Treino C - Pernas e Ombros', exercicio: 'Agachamento Livre', series: 4, reps: 10, carga: 70, foto: '' }
-    ],
-    historicoTreinos: [
-      { data: '2026-11-25', divisao: 'Treino A - Peito e Tríceps', exercicio: 'Supino Reto Barra', detalhe: '4x10 (40kg)', volume: 1600, rpe: 8 }
-    ],
-    corridas: [
-      { data: '2026-11-20', tipo: 'Fácil', distancia: 5.2, tempo: 31, fc: 155, foto: '' },
-      { data: '2026-11-25', tipo: 'Regenerativa', distancia: 4.3, tempo: 47, fc: 140, foto: '' }
-    ],
-    refeicoes: [
-      { refeicao: 'Café da Manhã', alimento: '4 Ovos Mexidos + Pão Integral', kcal: 420, prot: 28, carb: 32, foto: '' },
-      { refeicao: 'Almoço', alimento: '180g Peito de Frango + 150g Arroz', kcal: 560, prot: 54, carb: 58, foto: '' }
-    ],
-    aguaHoje: 1250,
-    calendario: [
-      { data: '2026-11-27', tipo: 'Treino', titulo: 'Treino B - Costas e Bíceps', concluido: false }
-    ]
+    treinos: [],
+    historicoTreinos: [],
+    corridas: [],
+    refeicoes: [],
+    aguaHoje: 0,
+    calendario: []
   };
 }
 
-let multiDB = JSON.parse(localStorage.getItem('v3_enterprise_db')) || {
-  activeIndex: 0,
-  alunos: [
-    criarAlunoBase('Victor Silva', 'victor@v3fitness.com', 94.2, 82.0),
-    criarAlunoBase('Aluno Exemplo 2', 'aluno2@v3fitness.com', 76.5, 72.0)
-  ]
-};
-
-let db = multiDB.alunos[multiDB.activeIndex];
+let currentUser = null;
+let currentProfile = null;
+let listaPerfisAutorizados = [];
+let activeStudentId = null;
+let db = criarAlunoBase('Carregando...', '');
 let fotosTempAvaliacao = {};
 let chartPeso = null, chartComp = null, chartCorrida = null, chartAnBF = null, chartAnVol = null;
 let timerInterval = null, segundosTreino = 0;
+let syncTimeout = null;
 
-function salvarDB() {
-  multiDB.alunos[multiDB.activeIndex] = db;
-  try {
-    localStorage.setItem('v3_enterprise_db', JSON.stringify(multiDB));
-  } catch (e) {
-    alert('Armazenamento local próximo do limite. Exporte um backup em Perfil!');
-  }
+function mostrarFeedbackAuth(msg, isError = true) {
+  const el = document.getElementById('auth-feedback');
+  if (!el) return;
+  el.style.color = isError ? '#ef4444' : '#10b981';
+  el.textContent = msg;
 }
 
-// ================= AUTENTICAÇÃO & MULTI-ALUNO =================
-function verificarSessao() {
-  const logado = localStorage.getItem('v3_session_active');
-  if (logado === 'true') {
-    document.getElementById('auth-screen').style.display = 'none';
-    document.getElementById('app-screen').style.display = 'flex';
-    atualizarSeletorAlunos();
-    carregarFormularioPerfil();
-    atualizarTudo();
-  } else {
+// ================= AUTENTICAÇÃO SUPABASE =================
+async function verificarSessao() {
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (!session || !session.user) {
     document.getElementById('auth-screen').style.display = 'flex';
     document.getElementById('app-screen').style.display = 'none';
+    return;
+  }
+
+  currentUser = session.user;
+  const { data: profile, error } = await supabaseClient
+    .from('profiles')
+    .select('*')
+    .eq('id', currentUser.id)
+    .single();
+
+  if (error || !profile || profile.active === false) {
+    await supabaseClient.auth.signOut();
+    document.getElementById('auth-screen').style.display = 'flex';
+    document.getElementById('app-screen').style.display = 'none';
+    mostrarFeedbackAuth('Acesso bloqueado ou perfil não autorizado pelo administrador.');
+    return;
+  }
+
+  currentProfile = profile;
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app-screen').style.display = 'flex';
+
+  const isGestor = currentProfile.role === 'admin' || currentProfile.role === 'trainer';
+  const badge = document.getElementById('sidebar-role-badge');
+  if (badge) {
+    badge.textContent = currentProfile.role === 'admin'
+      ? 'DONO PRINCIPAL • ADMIN'
+      : currentProfile.role === 'trainer'
+        ? 'TREINADOR • PRO'
+        : 'ATLETA • V3';
+  }
+
+  document.getElementById('student-switcher-box').style.display = isGestor ? 'block' : 'none';
+  document.getElementById('menu-btn-alunos').style.display = isGestor ? 'block' : 'none';
+
+  await carregarListaAlunosSupabase();
+}
+
+async function fazerLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-senha').value;
+  const btn = document.getElementById('btn-login-submit');
+
+  btn.disabled = true;
+  btn.textContent = 'Autenticando...';
+  mostrarFeedbackAuth('', false);
+
+  const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+  btn.disabled = false;
+  btn.textContent = 'Entrar na Plataforma';
+
+  if (error) {
+    mostrarFeedbackAuth('E-mail ou senha inválidos, ou conta não autorizada.');
+    return;
+  }
+
+  await verificarSessao();
+}
+
+async function recuperarSenha() {
+  const email = document.getElementById('login-email').value.trim();
+  if (!email) return mostrarFeedbackAuth('Digite seu e-mail acima antes de clicar em Esqueci minha senha.');
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  if (error) return mostrarFeedbackAuth('Não foi possível enviar o e-mail de recuperação: ' + error.message);
+  mostrarFeedbackAuth('Link de redefinição enviado para o seu e-mail!', false);
+}
+
+async function sairConta() {
+  await supabaseClient.auth.signOut();
+  currentUser = null;
+  currentProfile = null;
+  activeStudentId = null;
+  document.getElementById('auth-screen').style.display = 'flex';
+  document.getElementById('app-screen').style.display = 'none';
+}
+
+// ================= PERSISTÊNCIA NUVEM (SUPABASE) =================
+function salvarDB() {
+  if (!activeStudentId) return;
+  try {
+    localStorage.setItem('v3_cache_' + activeStudentId, JSON.stringify(db));
+  } catch (e) {}
+
+  clearTimeout(syncTimeout);
+  syncTimeout = setTimeout(() => sincronizarEstadoSupabase(), 600);
+}
+
+async function sincronizarEstadoSupabase() {
+  if (!activeStudentId) return;
+
+  const workoutPayload = {
+    treinos: db.treinos,
+    historicoTreinos: db.historicoTreinos,
+    corridas: db.corridas,
+    calendario: db.calendario,
+    xp: db.xp,
+    perfil: db.perfil,
+    avaliacoes: db.avaliacoes
+  };
+
+  const dietPayload = {
+    refeicoes: db.refeicoes,
+    aguaHoje: db.aguaHoje,
+    galeria: db.galeria
+  };
+
+  const trainerId = currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'trainer')
+    ? currentProfile.id
+    : null;
+
+  const { data: existingW } = await supabaseClient
+    .from('workouts')
+    .select('id')
+    .eq('student_id', activeStudentId)
+    .eq('title', 'V3_STATE_WORKOUTS')
+    .maybeSingle();
+
+  if (existingW) {
+    await supabaseClient.from('workouts').update({ exercises: workoutPayload, updated_at: new Date().toISOString() }).eq('id', existingW.id);
+  } else {
+    await supabaseClient.from('workouts').insert({
+      student_id: activeStudentId,
+      trainer_id: trainerId,
+      title: 'V3_STATE_WORKOUTS',
+      exercises: workoutPayload
+    });
+  }
+
+  const { data: existingD } = await supabaseClient
+    .from('diets')
+    .select('id')
+    .eq('student_id', activeStudentId)
+    .eq('title', 'V3_STATE_DIETS')
+    .maybeSingle();
+
+  if (existingD) {
+    await supabaseClient.from('diets').update({
+      meals: dietPayload,
+      calories_target: db.perfil.metaCal || 2300,
+      updated_at: new Date().toISOString()
+    }).eq('id', existingD.id);
+  } else {
+    await supabaseClient.from('diets').insert({
+      student_id: activeStudentId,
+      trainer_id: trainerId,
+      title: 'V3_STATE_DIETS',
+      meals: dietPayload,
+      calories_target: db.perfil.metaCal || 2300
+    });
   }
 }
 
-function alternarAuth(modo) {
-  document.getElementById('tab-login').classList.toggle('active', modo === 'login');
-  document.getElementById('tab-register').classList.toggle('active', modo === 'register');
-  document.getElementById('form-login').style.display = modo === 'login' ? 'block' : 'none';
-  document.getElementById('form-register').style.display = modo === 'register' ? 'block' : 'none';
-}
+async function carregarDadosAlunoSupabase(studentId) {
+  activeStudentId = studentId;
+  const perfilMeta = listaPerfisAutorizados.find(p => p.id === studentId) || currentProfile;
 
-function fazerLogin(e) {
-  e.preventDefault();
-  localStorage.setItem('v3_session_active', 'true');
-  verificarSessao();
-}
+  const { data: wRow } = await supabaseClient
+    .from('workouts')
+    .select('exercises')
+    .eq('student_id', studentId)
+    .eq('title', 'V3_STATE_WORKOUTS')
+    .maybeSingle();
 
-function fazerCadastro(e) {
-  e.preventDefault();
-  const nome = document.getElementById('reg-nome').value;
-  const email = document.getElementById('reg-email').value;
-  multiDB.alunos.push(criarAlunoBase(nome, email, 80.0, 75.0));
-  multiDB.activeIndex = multiDB.alunos.length - 1;
-  db = multiDB.alunos[multiDB.activeIndex];
-  salvarDB();
-  localStorage.setItem('v3_session_active', 'true');
-  verificarSessao();
-}
+  const { data: dRow } = await supabaseClient
+    .from('diets')
+    .select('meals')
+    .eq('student_id', studentId)
+    .eq('title', 'V3_STATE_DIETS')
+    .maybeSingle();
 
-function entrarDemo() { localStorage.setItem('v3_session_active', 'true'); verificarSessao(); }
-function sairConta() { localStorage.removeItem('v3_session_active'); verificarSessao(); }
+  if (wRow && wRow.exercises && wRow.exercises.perfil) {
+    const w = wRow.exercises;
+    const d = (dRow && dRow.meals) || {};
+    db = {
+      ...criarAlunoBase(perfilMeta.full_name, perfilMeta.email),
+      xp: w.xp || 0,
+      perfil: { ...criarAlunoBase(perfilMeta.full_name, perfilMeta.email).perfil, ...w.perfil },
+      avaliacoes: Array.isArray(w.avaliacoes) && w.avaliacoes.length ? w.avaliacoes : criarAlunoBase(perfilMeta.full_name, perfilMeta.email).avaliacoes,
+      treinos: w.treinos || [],
+      historicoTreinos: w.historicoTreinos || [],
+      corridas: w.corridas || [],
+      calendario: w.calendario || [],
+      refeicoes: d.refeicoes || [],
+      aguaHoje: d.aguaHoje || 0,
+      galeria: d.galeria || []
+    };
+  } else {
+    const cached = localStorage.getItem('v3_cache_' + studentId);
+    db = cached ? JSON.parse(cached) : criarAlunoBase(perfilMeta.full_name || perfilMeta.email.split('@')[0], perfilMeta.email);
+    await sincronizarEstadoSupabase();
+  }
 
-function atualizarSeletorAlunos() {
-  const sel = document.getElementById('active-student-select');
-  sel.innerHTML = multiDB.alunos.map((a, idx) => `<option value="${idx}">${a.perfil.nome}</option>`).join('');
-  sel.value = multiDB.activeIndex;
-}
-
-function trocarAlunoAtivo(idx) {
-  multiDB.activeIndex = Number(idx);
-  db = multiDB.alunos[multiDB.activeIndex];
-  salvarDB();
   carregarFormularioPerfil();
   atualizarTudo();
 }
 
-function cadastrarNovoAluno() {
+// ================= GESTÃO DE ALUNOS (ADMIN / COACH) =================
+async function carregarListaAlunosSupabase() {
+  const { data: profiles } = await supabaseClient
+    .from('profiles')
+    .select('*')
+    .order('created_at', { ascending: true });
+
+  listaPerfisAutorizados = profiles || [currentProfile];
+
+  const sel = document.getElementById('active-student-select');
+  if (sel) {
+    sel.innerHTML = listaPerfisAutorizados
+      .map(p => `<option value="${p.id}">${p.full_name || p.email} (${p.role === 'admin' ? 'Admin' : p.role === 'trainer' ? 'Treinador' : 'Aluno'})</option>`)
+      .join('');
+    if (!activeStudentId || !listaPerfisAutorizados.some(p => p.id === activeStudentId)) {
+      activeStudentId = currentProfile.id;
+    }
+    sel.value = activeStudentId;
+  }
+
+  renderizarAlunos();
+  await carregarDadosAlunoSupabase(activeStudentId);
+}
+
+async function trocarAlunoAtivo(studentId) {
+  await carregarDadosAlunoSupabase(studentId);
+}
+
+async function cadastrarNovoAluno() {
   const nome = document.getElementById('novo-aluno-nome').value.trim();
-  const email = document.getElementById('novo-aluno-email').value.trim();
+  const email = document.getElementById('novo-aluno-email').value.trim().toLowerCase();
   const peso = Number(document.getElementById('novo-aluno-peso').value) || 80;
   const meta = Number(document.getElementById('novo-aluno-meta').value) || 75;
-  if (!nome) return alert('Informe o nome do aluno.');
 
-  multiDB.alunos.push(criarAlunoBase(nome, email || 'aluno@v3fitness.com', peso, meta));
+  if (!email) return alert('Informe o e-mail do aluno já criado no Supabase.');
+
+  const { data: perfilExistente, error } = await supabaseClient
+    .from('profiles')
+    .select('*')
+    .eq('email', email)
+    .maybeSingle();
+
+  if (error || !perfilExistente) {
+    return alert(
+      `O e-mail "${email}" ainda não foi criado no Supabase Auth.\n\n` +
+      `1. Clique no botão verde "+ Criar Login no Supabase" acima.\n` +
+      `2. Clique em "Add user" -> "Create new user", digite ${email} e uma senha, e marque "Auto Confirm User".\n` +
+      `3. Volte aqui e clique em "Vincular Aluno".`
+    );
+  }
+
+  await supabaseClient
+    .from('profiles')
+    .update({
+      full_name: nome || perfilExistente.full_name,
+      trainer_id: currentProfile.id,
+      active: true
+    })
+    .eq('id', perfilExistente.id);
+
+  await carregarListaAlunosSupabase();
+  await carregarDadosAlunoSupabase(perfilExistente.id);
+  db.perfil.nome = nome || perfilExistente.full_name || email.split('@')[0];
+  db.perfil.metaPeso = meta;
+  if (db.avaliacoes.length) db.avaliacoes[0].peso = peso;
   salvarDB();
-  atualizarSeletorAlunos();
-  renderizarAlunos();
+  atualizarTudo();
+
   document.getElementById('novo-aluno-nome').value = '';
-  alert(`Aluno ${nome} cadastrado! Você pode alternar para o painel dele no seletor superior esquerdo.`);
+  document.getElementById('novo-aluno-email').value = '';
+  alert(`Aluno ${db.perfil.nome} vinculado com sucesso à sua carteira!`);
+}
+
+async function alternarStatusAluno(id, statusAtual) {
+  if (id === currentProfile.id) return alert('Você não pode desativar sua própria conta de administrador.');
+  await supabaseClient.from('profiles').update({ active: !statusAtual }).eq('id', id);
+  await carregarListaAlunosSupabase();
 }
 
 function renderizarAlunos() {
-  document.getElementById('tabela-alunos').innerHTML = multiDB.alunos.map((a, idx) => {
-    const ult = a.avaliacoes[a.avaliacoes.length - 1];
-    return `
-      <tr>
-        <td><strong>${a.perfil.nome}</strong></td>
-        <td>${a.perfil.email}</td>
-        <td>${ult.peso} kg</td>
-        <td>${a.perfil.metaPeso} kg</td>
-        <td>${a.historicoTreinos.length}</td>
-        <td>${a.xp} XP</td>
-        <td><button class="btn-outline" onclick="trocarAlunoAtivo(${idx}); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button></td>
-      </tr>
-    `;
-  }).join('');
+  const tbody = document.getElementById('tabela-alunos');
+  if (!tbody) return;
+  tbody.innerHTML = listaPerfisAutorizados.map(p => `
+    <tr>
+      <td><strong>${p.full_name || '-'}</strong></td>
+      <td>${p.email}</td>
+      <td>${p.role === 'admin' ? '👑 Dono Principal' : p.role === 'trainer' ? '🏋️ Treinador' : '🏃 Aluno'}</td>
+      <td>${p.active ? '✅ Ativo' : '⛔ Bloqueado'}</td>
+      <td style="display:flex; gap:6px;">
+        <button class="btn-outline" onclick="trocarAlunoAtivo('${p.id}'); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button>
+        ${p.id !== currentProfile?.id ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active})">${p.active ? 'Bloquear' : 'Ativar'}</button>` : ''}
+      </td>
+    </tr>
+  `).join('');
 }
 
-// ================= COMPRESSÃO DE IMAGENS (FOTOS EM TODAS AS ABAS) =================
+// ================= COMPRESSÃO DE IMAGENS =================
 function comprimirImagem(file, callback) {
   if (!file) return callback('');
   const reader = new FileReader();
@@ -170,7 +378,9 @@ function comprimirImagem(file, callback) {
 }
 
 function uploadFotoPerfil(e) {
-  comprimirImagem(e.target.files[0], (b64) => { if (b64) { db.perfil.foto = b64; salvarDB(); atualizarTudo(); } });
+  comprimirImagem(e.target.files[0], (b64) => {
+    if (b64) { db.perfil.foto = b64; salvarDB(); atualizarTudo(); }
+  });
 }
 
 function carregarSlotFoto(e, angulo) {
@@ -193,7 +403,8 @@ function adicionarFotoGaleria() {
       peso: document.getElementById('gal-peso').value || '--',
       foto: b64
     });
-    ganharXP(30); atualizarTudo();
+    ganharXP(30);
+    atualizarTudo();
   });
 }
 
@@ -294,7 +505,7 @@ function renderizarTreinos() {
         <p class="text-muted">${t.series}x${t.reps} • Carga: ${t.carga} kg</p>
         <button class="btn-concluir" onclick="concluirExercicio(${t.idx})">✓ Registrar Execução (+50 XP)</button>
       </div>
-    `).join('');
+    `).join('') || '<div class="card text-muted">Nenhum exercício cadastrado ainda. Adicione acima!</div>';
 
   document.getElementById('historico-treinos').innerHTML = db.historicoTreinos.map(h => `
     <tr><td>${h.data}</td><td>${h.divisao}</td><td>${h.exercicio}</td><td>${h.detalhe}</td><td><strong>${h.volume} kg</strong></td><td>RPE ${h.rpe}/10</td></tr>
@@ -420,7 +631,7 @@ async function lerPdfAvaliacao(event) {
   }
 }
 
-function registrarAvaliacao() {
+async function registrarAvaliacao() {
   const data = document.getElementById('e-data').value || new Date().toISOString().split('T')[0];
   const peso = Number(document.getElementById('e-peso').value);
   const bf = Number(document.getElementById('e-bf').value);
@@ -430,12 +641,26 @@ function registrarAvaliacao() {
   if (!peso || !bf || !cintura || !quadril) return alert('Preencha Peso, % Gordura, Cintura e Quadril.');
 
   db.avaliacoes.push({ data, peso, bf, cintura, quadril, braco, fotos: { ...fotosTempAvaliacao } });
+
+  if (activeStudentId) {
+    await supabaseClient.from('assessments').insert({
+      student_id: activeStudentId,
+      trainer_id: currentProfile?.role !== 'student' ? currentProfile?.id : null,
+      weight: peso,
+      body_fat: bf,
+      notes: `Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm`,
+      recorded_at: data
+    });
+  }
+
   fotosTempAvaliacao = {};
   ['frente', 'dir', 'esq', 'costas'].forEach(a => {
     document.getElementById('prev-' + a).style.display = 'none';
     document.getElementById('lbl-' + a).style.display = 'block';
   });
-  ganharXP(100); atualizarTudo(); alert('Avaliação e fotos salvas!');
+  ganharXP(100);
+  atualizarTudo();
+  alert('Avaliação salva na nuvem!');
 }
 
 function renderizarAvaliacoes() {
@@ -525,9 +750,9 @@ function gerarAnaliseIA() {
   const protHoje = db.refeicoes.reduce((a, r) => a + r.prot, 0);
   const totalKm = db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1);
   document.getElementById('ia-relatorio-automatico').innerHTML = `
-    • <strong>Composição Atual:</strong> Peso em <strong>${u.peso} kg</strong> com <strong>${u.bf}%</strong> de gordura corporal.<br>
-    • <strong>Aderência Nutricional:</strong> Você consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
-    • <strong>Volume de Treino:</strong> ${db.historicoTreinos.length} sessões de força concluídas e ${totalKm} km acumulados na corrida.
+• <strong>Composição Atual:</strong> Peso em <strong>${u.peso} kg</strong> com <strong>${u.bf}%</strong> de gordura corporal.<br>
+• <strong>Aderência Nutricional:</strong> Você consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
+• <strong>Volume de Treino:</strong> ${db.historicoTreinos.length} sessões de força concluídas e ${totalKm} km acumulados na corrida.
   `;
 }
 
@@ -623,7 +848,7 @@ function carregarFormularioPerfil() {
   document.getElementById('p-rotina').value = p.rotina || '';
 }
 
-function salvarPerfil() {
+async function salvarPerfil() {
   db.perfil = {
     ...db.perfil,
     nome: document.getElementById('p-nome').value || 'Atleta V3',
@@ -642,80 +867,106 @@ function salvarPerfil() {
     restricoes: document.getElementById('p-restricoes').value,
     rotina: document.getElementById('p-rotina').value
   };
-  salvarDB(); atualizarSeletorAlunos(); atualizarTudo(); alert('Perfil atualizado!');
+
+  if (activeStudentId) {
+    await supabaseClient.from('profiles').update({ full_name: db.perfil.nome }).eq('id', activeStudentId);
+  }
+
+  salvarDB();
+  atualizarTudo();
+  alert('Perfil salvo na nuvem com sucesso!');
 }
 
 function exportarBackup() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(multiDB, null, 2)], { type: 'application/json' }));
-  a.download = `v3-fitness-enterprise-backup.json`; a.click();
-}
-function importarBackup(e) {
-  const r = new FileReader();
-  r.onload = (ev) => { multiDB = JSON.parse(ev.target.result); localStorage.setItem('v3_enterprise_db', JSON.stringify(multiDB)); location.reload(); };
-  r.readAsText(e.target.files[0]);
+  a.href = URL.createObjectURL(blob);
+  a.download = `v3-fitness-backup-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.json`;
+  a.click();
 }
 
-function atualizarDashboard() {
+function importarBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed.perfil || !parsed.avaliacoes) return alert('Arquivo de backup inválido.');
+      db = parsed;
+      salvarDB();
+      carregarFormularioPerfil();
+      atualizarTudo();
+      alert('Backup restaurado e sincronizado com o Supabase!');
+    } catch (err) {
+      alert('Erro ao ler arquivo JSON: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ================= ATUALIZAÇÃO GERAL & GRÁFICOS =================
+function atualizarTudo() {
   const u = db.avaliacoes[db.avaliacoes.length - 1];
   const ant = db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
-  const altM = db.perfil.altura / 100;
-  const avatarUrl = db.perfil.foto || `https://ui-avatars.com/api/?name=${encodeURIComponent(db.perfil.nome)}&background=10b981&color=fff`;
+  const altM = (db.perfil.altura || 175) / 100;
+  const mGorda = u.peso * (u.bf / 100);
+  const mMagra = u.peso - mGorda;
+  const imc = u.peso / (altM * altM);
+  const rcq = u.quadril ? (u.cintura / u.quadril) : 0;
 
+  const avatarUrl = db.perfil.foto || `https://ui-avatars.com/api/?name=${encodeURIComponent(db.perfil.nome)}&background=10b981&color=fff`;
   document.getElementById('header-avatar').src = avatarUrl;
   document.getElementById('perfil-preview-foto').src = avatarUrl;
   document.getElementById('header-nome-usuario').textContent = db.perfil.nome;
 
-  const alvo = new Date(db.perfil.eventoData + 'T00:00:00');
-  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome;
-  document.getElementById('dash-meta-data').textContent = `Data alvo: ${alvo.toLocaleDateString('pt-BR')}`;
-  document.getElementById('dash-dias-restantes').textContent = Math.max(0, Math.ceil((alvo - new Date()) / 86400000));
+  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Projeto Evolução 360';
+  document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
+  const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
+  document.getElementById('dash-dias-restantes').textContent = dias;
 
-  const diffP = (u.peso - ant.peso).toFixed(1);
   document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
-  document.getElementById('d-diff-peso').textContent = `${diffP > 0 ? '+' : ''}${diffP} kg vs anterior`;
-  document.getElementById('d-meta-peso').textContent = `${db.perfil.metaPeso.toFixed(1)} kg`;
+  const diffPeso = u.peso - ant.peso;
+  document.getElementById('d-diff-peso').textContent = diffPeso !== 0 ? `${diffPeso > 0 ? '+' : ''}${diffPeso.toFixed(1)} kg vs anterior` : 'Base inicial';
+  document.getElementById('d-meta-peso').textContent = `${Number(db.perfil.metaPeso).toFixed(1)} kg`;
   document.getElementById('d-bf').textContent = `${u.bf.toFixed(1)} %`;
-  document.getElementById('d-magra').textContent = `${(u.peso * (1 - u.bf / 100)).toFixed(1)} kg`;
-  document.getElementById('d-gorda').textContent = `${(u.peso * (u.bf / 100)).toFixed(1)} kg`;
-  document.getElementById('d-imc').textContent = (u.peso / (altM * altM)).toFixed(1);
+  document.getElementById('d-magra').textContent = `${mMagra.toFixed(1)} kg`;
+  document.getElementById('d-gorda').textContent = `${mGorda.toFixed(1)} kg`;
+  document.getElementById('d-imc').textContent = imc.toFixed(1);
   document.getElementById('d-cintura').textContent = `${u.cintura} cm`;
-  document.getElementById('d-rcq').textContent = (u.cintura / u.quadril).toFixed(2);
+  document.getElementById('d-rcq').textContent = rcq.toFixed(2);
 
   document.getElementById('d-treinos').textContent = db.historicoTreinos.length;
   document.getElementById('d-km').textContent = `${db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1)} km`;
-  document.getElementById('d-agua').textContent = `${db.aguaHoje} / ${db.perfil.metaAgua} ml`;
-  document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} / ${db.perfil.metaProt} g`;
+  document.getElementById('d-agua').textContent = `${db.aguaHoje} ml`;
+  document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} g`;
 
-  const ctx1 = document.getElementById('graficoPeso');
-  if (ctx1) {
+  const ctxPeso = document.getElementById('graficoPeso');
+  if (ctxPeso) {
     if (chartPeso) chartPeso.destroy();
-    chartPeso = new Chart(ctx1, {
+    chartPeso = new Chart(ctxPeso, {
       type: 'line',
-      data: { labels: db.avaliacoes.map(a => a.data), datasets: [{ data: db.avaliacoes.map(a => a.peso), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', tension: 0.3, fill: true }] },
+      data: {
+        labels: db.avaliacoes.map(a => a.data),
+        datasets: [{ label: 'Peso (kg)', data: db.avaliacoes.map(a => a.peso), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', fill: true, tension: 0.35 }]
+      },
       options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
     });
   }
 
-  const ctx2 = document.getElementById('graficoComposicao');
-  if (ctx2) {
+  const ctxComp = document.getElementById('graficoComposicao');
+  if (ctxComp) {
     if (chartComp) chartComp.destroy();
-    chartComp = new Chart(ctx2, {
-      type: 'bar',
+    chartComp = new Chart(ctxComp, {
+      type: 'doughnut',
       data: {
-        labels: db.avaliacoes.map(a => a.data),
-        datasets: [
-          { label: 'Massa Magra', data: db.avaliacoes.map(a => +(a.peso * (1 - a.bf / 100)).toFixed(1)), backgroundColor: '#10b981', borderRadius: 4 },
-          { label: 'Massa Gorda', data: db.avaliacoes.map(a => +(a.peso * (a.bf / 100)).toFixed(1)), backgroundColor: '#3f3f46', borderRadius: 4 }
-        ]
+        labels: ['Massa Magra (kg)', 'Massa Gorda (kg)'],
+        datasets: [{ data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))], backgroundColor: ['#10b981', '#27272a'], borderWidth: 0 }]
       },
-      options: { plugins: { legend: { labels: { color: '#a1a1aa' } } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
+      options: { plugins: { legend: { labels: { color: '#e4e4e7' } } } }
     });
   }
-}
 
-function atualizarTudo() {
-  atualizarDashboard();
   renderizarAvaliacoes();
   renderizarTreinos();
   renderizarCorridas();
