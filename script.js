@@ -13,7 +13,6 @@ function aplicarTemaSalvo() {
   const tema = localStorage.getItem('v3_theme') || 'dark';
   const isLight = tema === 'light';
   document.body.classList.toggle('light-theme', isLight);
-
   const btnLogin = document.getElementById('btn-tema-login');
   const btnTopbar = document.getElementById('btn-tema-topbar');
   if (btnLogin) btnLogin.textContent = isLight ? '🌙 Tema Escuro' : '☀️ Tema Claro';
@@ -40,6 +39,32 @@ function fecharMenuMobile() {
   const overlay = document.getElementById('mobile-overlay');
   if (sidebar) sidebar.classList.remove('open');
   if (overlay) overlay.classList.remove('active');
+}
+
+// ================= CAPTURA DE MÍDIA (CÂMERA & GALERIA) =================
+function sincronizarFotoInput(camInput, targetInputId, statusId) {
+  const target = document.getElementById(targetInputId);
+  if (target && camInput.files && camInput.files.length > 0) {
+    const dt = new DataTransfer();
+    dt.items.add(camInput.files[0]);
+    target.files = dt.files;
+  }
+  marcarFotoSelecionada(camInput, statusId);
+}
+
+function marcarFotoSelecionada(inputEl, statusId) {
+  const badge = document.getElementById(statusId);
+  if (!badge) return;
+  if (inputEl && inputEl.files && inputEl.files.length > 0) {
+    badge.classList.add('visible');
+  } else {
+    badge.classList.remove('visible');
+  }
+}
+
+function limparStatusFoto(statusId) {
+  const badge = document.getElementById(statusId);
+  if (badge) badge.classList.remove('visible');
 }
 
 // ================= BASE ZERADA PARA NOVOS USUÁRIOS =================
@@ -201,7 +226,6 @@ async function fazerLogin(e) {
   const emailEl = document.getElementById('login-email') || document.querySelector('#form-login input[type="email"]');
   const senhaEl = document.getElementById('login-senha') || document.querySelector('#form-login input[type="password"]');
   const btn = document.getElementById('btn-login-submit') || document.querySelector('#form-login button[type="submit"]');
-
   const email = emailEl ? emailEl.value.trim() : '';
   const password = senhaEl ? senhaEl.value : '';
 
@@ -220,7 +244,6 @@ async function fazerLogin(e) {
     if (!supabaseClient) {
       throw new Error('Conexão com Supabase não carregou. Atualize a página com Ctrl + Shift + R.');
     }
-
     limparCachesLocais();
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
@@ -279,7 +302,6 @@ function salvarDB() {
   try {
     localStorage.setItem('v3_cache_' + activeStudentId, JSON.stringify(db));
   } catch (e) {}
-
   clearTimeout(syncTimeout);
   syncTimeout = setTimeout(() => sincronizarEstadoSupabase(), 500);
 }
@@ -316,7 +338,10 @@ async function sincronizarEstadoSupabase() {
     .maybeSingle();
 
   if (existingW) {
-    await supabaseClient.from('workouts').update({ exercises: workoutPayload, updated_at: new Date().toISOString() }).eq('id', existingW.id);
+    await supabaseClient
+      .from('workouts')
+      .update({ exercises: workoutPayload, updated_at: new Date().toISOString() })
+      .eq('id', existingW.id);
   } else {
     await supabaseClient.from('workouts').insert({
       student_id: activeStudentId,
@@ -334,11 +359,14 @@ async function sincronizarEstadoSupabase() {
     .maybeSingle();
 
   if (existingD) {
-    await supabaseClient.from('diets').update({
-      meals: dietPayload,
-      calories_target: Number(db.perfil.metaCal) || 2200,
-      updated_at: new Date().toISOString()
-    }).eq('id', existingD.id);
+    await supabaseClient
+      .from('diets')
+      .update({
+        meals: dietPayload,
+        calories_target: Number(db.perfil.metaCal) || 2200,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', existingD.id);
   } else {
     await supabaseClient.from('diets').insert({
       student_id: activeStudentId,
@@ -374,11 +402,9 @@ async function carregarDadosAlunoSupabase(studentId) {
     const w = wRow.exercises;
     const d = (dRow && dRow.meals) || {};
     let avs = Array.isArray(w.avaliacoes) ? w.avaliacoes : [];
-
     if (avs.length === 1 && avs[0].bf === 20 && avs[0].cintura === 88 && avs[0].quadril === 102 && avs[0].braco === 36) {
       avs = [];
     }
-
     db = {
       ...criarAlunoBase(nomePadrao, perfilMeta.email),
       xp: w.xp || 0,
@@ -405,7 +431,6 @@ async function carregarDadosAlunoSupabase(studentId) {
 // ================= GESTÃO DE ALUNOS (EXCLUSIVO ADMIN / TREINADOR) =================
 async function carregarListaAlunosSupabase() {
   const isGestor = currentProfile.role === 'admin' || currentProfile.role === 'trainer';
-
   if (!isGestor) {
     listaPerfisAutorizados = [currentProfile];
     activeStudentId = currentProfile.id;
@@ -419,7 +444,6 @@ async function carregarListaAlunosSupabase() {
     .order('created_at', { ascending: true });
 
   listaPerfisAutorizados = profiles || [currentProfile];
-
   const sel = document.getElementById('active-student-select');
   if (sel) {
     sel.innerHTML = listaPerfisAutorizados
@@ -467,7 +491,6 @@ async function cadastrarNovoAluno() {
   }
 
   const nomeFinal = nome || perfilExistente.full_name || email.split('@')[0];
-
   await supabaseClient
     .from('profiles')
     .update({
@@ -494,23 +517,20 @@ async function cadastrarNovoAluno() {
   document.getElementById('novo-aluno-email').value = '';
   document.getElementById('novo-aluno-peso').value = '';
   document.getElementById('novo-aluno-meta').value = '';
+
   alert(`Aluno ${nomeFinal} vinculado com sucesso e com painel individual pronto!`);
 }
 
 async function zerarDadosAluno(studentId, nomeAluno) {
   if (!confirm(`Tem certeza que deseja zerar todas as avaliações, fotos, treinos, corridas e refeições de "${nomeAluno}"?`)) return;
-
   const alvo = listaPerfisAutorizados.find(p => p.id === studentId);
   const baseZerada = criarAlunoBase(alvo?.full_name || nomeAluno, alvo?.email || '');
-
   localStorage.removeItem('v3_cache_' + studentId);
   await supabaseClient.from('assessments').delete().eq('student_id', studentId);
-
   const anteriorId = activeStudentId;
   activeStudentId = studentId;
   db = baseZerada;
   await sincronizarEstadoSupabase();
-
   await trocarAlunoAtivo(anteriorId);
   alert(`Todos os dados de "${nomeAluno}" foram zerados.`);
 }
@@ -560,7 +580,11 @@ function comprimirImagem(file, callback) {
 
 function uploadFotoPerfil(e) {
   comprimirImagem(e.target.files[0], (b64) => {
-    if (b64) { db.perfil.foto = b64; salvarDB(); atualizarTudo(); }
+    if (b64) {
+      db.perfil.foto = b64;
+      salvarDB();
+      atualizarTudo();
+    }
   });
 }
 
@@ -569,14 +593,19 @@ function carregarSlotFoto(e, angulo) {
     if (!b64) return;
     fotosTempAvaliacao[angulo] = b64;
     const img = document.getElementById('prev-' + angulo);
-    img.src = b64; img.style.display = 'block';
-    document.getElementById('lbl-' + angulo).style.display = 'none';
+    const lbl = document.getElementById('lbl-' + angulo);
+    if (img) {
+      img.src = b64;
+      img.style.display = 'block';
+    }
+    if (lbl) lbl.style.display = 'none';
   });
 }
 
 function adicionarFotoGaleria() {
-  const file = document.getElementById('gal-file').files[0];
-  if (!file) return alert('Selecione uma imagem.');
+  const fileInput = document.getElementById('gal-file');
+  const file = fileInput && fileInput.files[0];
+  if (!file) return alert('Selecione uma imagem ou tire uma foto.');
   comprimirImagem(file, (b64) => {
     db.galeria.unshift({
       data: document.getElementById('gal-data').value || new Date().toISOString().split('T')[0],
@@ -584,7 +613,8 @@ function adicionarFotoGaleria() {
       peso: document.getElementById('gal-peso').value || '--',
       foto: b64
     });
-    document.getElementById('gal-file').value = '';
+    fileInput.value = '';
+    limparStatusFoto('gal-foto-status');
     ganharXP(30);
     atualizarTudo();
   });
@@ -620,7 +650,6 @@ function inicializarEventosArrasto360() {
 function obterFrames360() {
   const selFonte = document.getElementById('v360-fonte');
   const fonte = selFonte ? selFonte.value : 'galeria';
-
   const angulosOrdem = [
     { key: 'frente', nome: 'Frente', grau: '0°' },
     { key: 'dir', nome: 'Lado Direito', grau: '90°' },
@@ -654,7 +683,6 @@ function atualizarSeletorFonte360() {
   const sel = document.getElementById('v360-fonte');
   if (!sel) return;
   const valorAtual = sel.value;
-
   let html = '<option value="galeria">Últimas Fotos de Cada Ângulo (Galeria)</option>';
   (db.avaliacoes || []).forEach((av, i) => {
     const qtdFotos = av.fotos ? Object.keys(av.fotos).filter(k => av.fotos[k]).length : 0;
@@ -672,13 +700,12 @@ function renderizarVisualizador360() {
   atualizarSeletorFonte360();
   const frames = obterFrames360();
   const frame = frames[indice360Atual] || frames[0];
-
   const badgeAngulo = document.getElementById('v360-angulo-badge');
   const badgeData = document.getElementById('v360-data-badge');
   const conteudo = document.getElementById('v360-conteudo');
   const slider = document.getElementById('v360-slider');
-
   if (!conteudo) return;
+
   if (badgeAngulo) badgeAngulo.textContent = `${frame.grau} • ${frame.nome}`;
   if (badgeData) badgeData.textContent = frame.info;
   if (slider) slider.value = indice360Atual;
@@ -751,18 +778,28 @@ function renderizarGaleria() {
 function executarBuscaGlobal(termo) {
   const box = document.getElementById('search-results');
   if (!box) return;
-  if (!termo.trim()) { box.style.display = 'none'; return; }
+  if (!termo.trim()) {
+    box.style.display = 'none';
+    return;
+  }
   const q = termo.toLowerCase();
   const res = [];
-  db.treinos.forEach(t => { if (t.exercicio.toLowerCase().includes(q)) res.push({ txt: `🏋️ ${t.exercicio}`, aba: 'treinos' }); });
-  db.refeicoes.forEach(r => { if (r.alimento.toLowerCase().includes(q)) res.push({ txt: `🥗 ${r.alimento}`, aba: 'alimentacao' }); });
+  db.treinos.forEach(t => {
+    if (t.exercicio.toLowerCase().includes(q)) res.push({ txt: `🏋️ ${t.exercicio}`, aba: 'treinos' });
+  });
+  db.refeicoes.forEach(r => {
+    if (r.alimento.toLowerCase().includes(q)) res.push({ txt: `🥗 ${r.alimento}`, aba: 'alimentacao' });
+  });
   box.style.display = 'block';
   box.innerHTML = res.length
     ? res.map(r => `<div class="search-item" onclick="document.getElementById('search-results').style.display='none'; document.querySelector('[onclick*=\\'${r.aba}\\']').click();">${r.txt}</div>`).join('')
     : '<div class="search-item text-muted">Nada encontrado</div>';
 }
 
-function ganharXP(pts) { db.xp = (db.xp || 0) + pts; salvarDB(); }
+function ganharXP(pts) {
+  db.xp = (db.xp || 0) + pts;
+  salvarDB();
+}
 
 function mudarAba(nomeAba, botao) {
   if (nomeAba !== 'evolucao') pararAutoGiro360();
@@ -785,12 +822,30 @@ function atualizarDisplayTimer() {
   const disp = document.getElementById('timer-display');
   if (disp) disp.textContent = `${h}:${m}:${s}`;
 }
-function iniciarCronometro() { if (!timerInterval) timerInterval = setInterval(() => { segundosTreino++; atualizarDisplayTimer(); }, 1000); }
-function pausarCronometro() { clearInterval(timerInterval); timerInterval = null; }
+
+function iniciarCronometro() {
+  if (!timerInterval) {
+    timerInterval = setInterval(() => {
+      segundosTreino++;
+      atualizarDisplayTimer();
+    }, 1000);
+  }
+}
+
+function pausarCronometro() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
 function zerarCronometro() {
   pausarCronometro();
-  if (segundosTreino > 5) { ganharXP(40); alert(`Sessão concluída (${document.getElementById('timer-display').textContent})! +40 XP`); }
-  segundosTreino = 0; atualizarDisplayTimer(); atualizarTudo();
+  if (segundosTreino > 5) {
+    ganharXP(40);
+    alert(`Sessão concluída (${document.getElementById('timer-display').textContent})! +40 XP`);
+  }
+  segundosTreino = 0;
+  atualizarDisplayTimer();
+  atualizarTudo();
 }
 
 // ================= TREINOS, CORRIDA, ALIMENTAÇÃO =================
@@ -800,14 +855,17 @@ function adicionarExercicio() {
   const series = Number(document.getElementById('t-series').value);
   const reps = Number(document.getElementById('t-reps').value);
   const carga = Number(document.getElementById('t-carga').value) || 0;
-  const file = document.getElementById('t-foto').files[0];
+  const fileInput = document.getElementById('t-foto');
+  const file = fileInput && fileInput.files[0];
+
   if (!exercicio || !series || !reps) return alert('Preencha exercício, séries e repetições.');
 
   comprimirImagem(file, (foto) => {
     db.treinos.push({ divisao, exercicio, series, reps, carga, foto });
     salvarDB();
     document.getElementById('t-exercicio').value = '';
-    document.getElementById('t-foto').value = '';
+    if (fileInput) fileInput.value = '';
+    limparStatusFoto('t-foto-status');
     renderizarTreinos();
   });
 }
@@ -817,10 +875,15 @@ function concluirExercicio(idx) {
   const rpe = prompt(`Esforço percebido para ${t.exercicio} (RPE 1 a 10):`, '8');
   if (rpe === null) return;
   db.historicoTreinos.unshift({
-    data: new Date().toISOString().split('T')[0], divisao: t.divisao, exercicio: t.exercicio,
-    detalhe: `${t.series}x${t.reps} (${t.carga}kg)`, volume: t.series * t.reps * (t.carga || 1), rpe: Number(rpe) || 8
+    data: new Date().toISOString().split('T')[0],
+    divisao: t.divisao,
+    exercicio: t.exercicio,
+    detalhe: `${t.series}x${t.reps} (${t.carga}kg)`,
+    volume: t.series * t.reps * (t.carga || 1),
+    rpe: Number(rpe) || 8
   });
-  ganharXP(50); atualizarTudo();
+  ganharXP(50);
+  atualizarTudo();
 }
 
 function renderizarTreinos() {
@@ -854,7 +917,8 @@ function renderizarTreinos() {
 
 function formatarPace(m) {
   if (!m || !isFinite(m)) return '0:00 /km';
-  const min = Math.floor(m), sec = Math.round((m - min) * 60);
+  const min = Math.floor(m);
+  const sec = Math.round((m - min) * 60);
   return `${min}:${sec < 10 ? '0' : ''}${sec} /km`;
 }
 
@@ -863,13 +927,19 @@ function registrarCorrida() {
   const distancia = Number(document.getElementById('c-distancia').value);
   const tempo = Number(document.getElementById('c-tempo').value);
   const fc = Number(document.getElementById('c-fc').value) || '-';
-  const file = document.getElementById('c-foto').files[0];
+  const fileInput = document.getElementById('c-foto');
+  const file = fileInput && fileInput.files[0];
+
   if (!distancia || !tempo) return alert('Informe distância e tempo.');
 
   comprimirImagem(file, (foto) => {
     db.corridas.push({ data: new Date().toISOString().split('T')[0], tipo, distancia, tempo, fc, foto });
     ganharXP(60);
-    document.getElementById('c-foto').value = '';
+    document.getElementById('c-distancia').value = '';
+    document.getElementById('c-tempo').value = '';
+    document.getElementById('c-fc').value = '';
+    if (fileInput) fileInput.value = '';
+    limparStatusFoto('c-foto-status');
     atualizarTudo();
   });
 }
@@ -881,6 +951,7 @@ function renderizarCorridas() {
   document.getElementById('c-total-tempo').textContent = `${tmp} min`;
   document.getElementById('c-pace-medio').textContent = formatarPace(km > 0 ? tmp / km : 0);
   document.getElementById('c-qtd').textContent = db.corridas.length;
+
   document.getElementById('historico-corridas').innerHTML = db.corridas.length
     ? [...db.corridas].reverse().map(c => `
       <tr>
@@ -893,33 +964,49 @@ function renderizarCorridas() {
 
   const isLight = document.body.classList.contains('light-theme');
   const tickColor = isLight ? '#475569' : '#a1a1aa';
-
   const ctx = document.getElementById('graficoCorrida');
   if (ctx) {
     if (chartCorrida) chartCorrida.destroy();
     chartCorrida = new Chart(ctx, {
       type: 'bar',
-      data: { labels: db.corridas.map(c => c.data), datasets: [{ data: db.corridas.map(c => c.distancia), backgroundColor: '#10b981', borderRadius: 6 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
+      data: {
+        labels: db.corridas.map(c => c.data),
+        datasets: [{ data: db.corridas.map(c => c.distancia), backgroundColor: '#10b981', borderRadius: 6 }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
     });
   }
 }
 
-function adicionarAgua(ml) { db.aguaHoje += ml; ganharXP(5); atualizarTudo(); }
+function adicionarAgua(ml) {
+  db.aguaHoje += ml;
+  ganharXP(5);
+  atualizarTudo();
+}
+
 function registrarRefeicao() {
   const refeicao = document.getElementById('a-refeicao').value;
   const alimento = document.getElementById('a-alimento').value.trim();
   const kcal = Number(document.getElementById('a-kcal').value) || 0;
   const prot = Number(document.getElementById('a-prot').value) || 0;
   const carb = Number(document.getElementById('a-carb').value) || 0;
-  const file = document.getElementById('a-foto').files[0];
+  const fileInput = document.getElementById('a-foto');
+  const file = fileInput && fileInput.files[0];
+
   if (!alimento) return alert('Descreva a refeição.');
 
   comprimirImagem(file, (foto) => {
     db.refeicoes.push({ refeicao, alimento, kcal, prot, carb, foto });
     ganharXP(15);
     document.getElementById('a-alimento').value = '';
-    document.getElementById('a-foto').value = '';
+    document.getElementById('a-kcal').value = '';
+    document.getElementById('a-prot').value = '';
+    document.getElementById('a-carb').value = '';
+    if (fileInput) fileInput.value = '';
+    limparStatusFoto('a-foto-status');
     atualizarTudo();
   });
 }
@@ -939,6 +1026,7 @@ function renderizarAlimentacao() {
   document.getElementById('bar-cal').style.width = Math.min(100, (kcal / metaCal) * 100) + '%';
   document.getElementById('bar-prot').style.width = Math.min(100, (prot / metaProt) * 100) + '%';
   document.getElementById('bar-agua').style.width = Math.min(100, (db.aguaHoje / metaAgua) * 100) + '%';
+
   document.getElementById('lista-refeicoes').innerHTML = db.refeicoes.length
     ? db.refeicoes.map((r, i) => `
       <tr>
@@ -956,6 +1044,7 @@ async function lerPdfAvaliacao(event) {
   if (!file) return;
   const statusEl = document.getElementById('status-pdf');
   statusEl.textContent = '⏳ Extraindo medidas do PDF...';
+
   try {
     const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
     let texto = '';
@@ -963,7 +1052,11 @@ async function lerPdfAvaliacao(event) {
       const content = await (await pdf.getPage(i)).getTextContent();
       texto += content.items.map(it => it.str).join(' ') + '\n';
     }
-    const extrair = (rgx) => { const m = texto.match(rgx); return m ? parseFloat(m[1].replace(',', '.')) : null; };
+    const extrair = (rgx) => {
+      const m = texto.match(rgx);
+      return m ? parseFloat(m[1].replace(',', '.')) : null;
+    };
+
     document.getElementById('e-data').value = new Date().toISOString().split('T')[0];
     const peso = extrair(/(?:peso|massa corporal|massa total)[^\d]{0,20}(\d{2,3}[.,]\d{1,2})/i);
     const bf = extrair(/(?:gordura corporal|%\s*gordura|bf|pgc)[^\d]{0,20}(\d{1,2}[.,]\d{1,2})/i);
@@ -976,6 +1069,7 @@ async function lerPdfAvaliacao(event) {
     if (cintura) document.getElementById('e-cintura').value = cintura;
     if (quadril) document.getElementById('e-quadril').value = quadril;
     if (braco) document.getElementById('e-braco').value = braco;
+
     statusEl.innerHTML = `<span style="color:#10b981;">✓ PDF processado! Campos preenchidos automaticamente.</span>`;
   } catch (err) {
     statusEl.textContent = 'Erro ao ler PDF: ' + err.message;
@@ -989,6 +1083,7 @@ async function registrarAvaliacao() {
   const cintura = Number(document.getElementById('e-cintura').value) || 0;
   const quadril = Number(document.getElementById('e-quadril').value) || 0;
   const braco = Number(document.getElementById('e-braco').value) || 0;
+
   if (!peso) return alert('Preencha pelo menos o Peso (kg) para registrar a avaliação.');
 
   const fotosCopia = { ...fotosTempAvaliacao };
@@ -1019,9 +1114,16 @@ async function registrarAvaliacao() {
 
   fotosTempAvaliacao = {};
   ['frente', 'dir', 'esq', 'costas'].forEach(a => {
-    document.getElementById('prev-' + a).style.display = 'none';
-    document.getElementById('lbl-' + a).style.display = 'block';
+    const prev = document.getElementById('prev-' + a);
+    const lbl = document.getElementById('lbl-' + a);
+    const camIn = document.getElementById('cam-' + a);
+    const galIn = document.getElementById('foto-' + a);
+    if (prev) prev.style.display = 'none';
+    if (lbl) lbl.style.display = 'block';
+    if (camIn) camIn.value = '';
+    if (galIn) galIn.value = '';
   });
+
   document.getElementById('e-peso').value = '';
   document.getElementById('e-bf').value = '';
   document.getElementById('e-cintura').value = '';
@@ -1043,7 +1145,6 @@ function renderizarAvaliacoes() {
     document.getElementById('calc-imc-status').textContent = '--';
     document.getElementById('historico-avaliacoes').innerHTML =
       '<tr><td colspan="8" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
-
     const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
     if (sel1 && sel2) {
       sel1.innerHTML = '<option value="">Sem avaliações</option>';
@@ -1096,8 +1197,10 @@ function renderizarAvaliacoes() {
   const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
   if (sel1 && sel2) {
     const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso}kg${a.bf ? ' / ' + a.bf + '%' : ''})</option>`).join('');
-    sel1.innerHTML = opts; sel2.innerHTML = opts;
-    sel1.value = 0; sel2.value = db.avaliacoes.length - 1;
+    sel1.innerHTML = opts;
+    sel2.innerHTML = opts;
+    sel1.value = 0;
+    sel2.value = db.avaliacoes.length - 1;
     gerarComparativo();
   }
   atualizarSelectsComparativoGaleria();
@@ -1178,17 +1281,14 @@ function compartilharComparativoWhatsApp() {
   if (!db.avaliacoes || db.avaliacoes.length === 0) {
     return alert('Registre pelo menos uma avaliação física antes de enviar o comparativo.');
   }
-
   const av1 = db.avaliacoes[Number(document.getElementById('comp-av1').value)] || db.avaliacoes[0];
   const av2 = db.avaliacoes[Number(document.getElementById('comp-av2').value)] || db.avaliacoes[db.avaliacoes.length - 1];
-
   const diffP = (av2.peso - av1.peso).toFixed(1);
   const diffBf = (av2.bf - av1.bf).toFixed(1);
   const mm1 = av1.bf ? (av1.peso * (1 - av1.bf / 100)) : 0;
   const mm2 = av2.bf ? (av2.peso * (1 - av2.bf / 100)) : 0;
   const diffMm = (mm2 - mm1).toFixed(1);
   const diffC = (av2.cintura - av1.cintura).toFixed(1);
-
   const fmtSinal = (val, un) => `${Number(val) > 0 ? '+' : ''}${val} ${un}`;
 
   let linhas = [
@@ -1203,17 +1303,14 @@ function compartilharComparativoWhatsApp() {
     linhas.push(`🔥 *% Gordura:* ${av1.bf.toFixed(1)}% ➔ ${av2.bf.toFixed(1)}% (*${fmtSinal(diffBf, '%')}*)`);
     linhas.push(`💪 *Massa Magra:* ${mm1.toFixed(1)} kg ➔ ${mm2.toFixed(1)} kg (*${fmtSinal(diffMm, 'kg')}*)`);
   }
-
   if (av1.cintura || av2.cintura) {
     linhas.push(`📏 *Cintura:* ${av1.cintura} cm ➔ ${av2.cintura} cm (*${fmtSinal(diffC, 'cm')}*)`);
   }
-
   if (db.perfil.metaPeso) {
     const faltaMeta = (av2.peso - Number(db.perfil.metaPeso)).toFixed(1);
     linhas.push(``);
     linhas.push(`🎯 *Meta de Peso:* ${Number(db.perfil.metaPeso).toFixed(1)} kg (Diferença atual: ${faltaMeta > 0 ? '+' : ''}${faltaMeta} kg)`);
   }
-
   linhas.push(``);
   linhas.push(`_Acompanhamento gerado pelo sistema V3 Fitness._`);
 
@@ -1224,14 +1321,11 @@ function imprimirComparativoPDF() {
   if (!db.avaliacoes || db.avaliacoes.length === 0) {
     return alert('Registre pelo menos uma avaliação física antes de gerar o PDF.');
   }
-
   gerarComparativo();
   document.body.classList.add('print-comparativo-mode');
-
   const limparModoImpressao = () => {
     document.body.classList.remove('print-comparativo-mode');
   };
-
   window.addEventListener('afterprint', limparModoImpressao, { once: true });
   setTimeout(() => {
     window.print();
@@ -1255,7 +1349,6 @@ function compartilharRelatorioWhatsApp() {
     ``,
     `_Enviado via V3 Fitness_`
   ].join('\n');
-
   abrirLinkWhatsApp(msg);
 }
 
@@ -1305,27 +1398,50 @@ function gerarComparativoGaleria() {
 }
 
 // ================= ANALÍTICO & ASSISTENTE IA AVANÇADO =================
-function renderizarAnalitico() {
+function renderizarAnalitico(dias = 365) {
   const isLight = document.body.classList.contains('light-theme');
   const tickColor = isLight ? '#475569' : '#a1a1aa';
+  const limiteMs = dias * 86400000;
+  const agoraMs = Date.now();
+
+  const avsFiltradas = dias >= 365
+    ? db.avaliacoes
+    : db.avaliacoes.filter(a => (agoraMs - new Date(a.data).getTime()) <= limiteMs);
+
+  const treinosFiltrados = dias >= 365
+    ? db.historicoTreinos
+    : db.historicoTreinos.filter(h => (agoraMs - new Date(h.data).getTime()) <= limiteMs);
 
   const ctx1 = document.getElementById('chartAnaliticoBF');
   if (ctx1) {
     if (chartAnBF) chartAnBF.destroy();
     chartAnBF = new Chart(ctx1, {
       type: 'line',
-      data: { labels: db.avaliacoes.map(a => a.data), datasets: [{ label: '% Gordura', data: db.avaliacoes.map(a => a.bf), borderColor: '#10b981', tension: 0.3 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
+      data: {
+        labels: avsFiltradas.map(a => a.data),
+        datasets: [{ label: '% Gordura', data: avsFiltradas.map(a => a.bf), borderColor: '#10b981', tension: 0.3 }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
     });
   }
+
   const ctx2 = document.getElementById('chartAnaliticoVol');
   if (ctx2) {
     if (chartAnVol) chartAnVol.destroy();
-    const hist = [...db.historicoTreinos].reverse();
+    const hist = [...treinosFiltrados].reverse();
     chartAnVol = new Chart(ctx2, {
       type: 'bar',
-      data: { labels: hist.map(h => h.data), datasets: [{ label: 'Volume (kg)', data: hist.map(h => h.volume), backgroundColor: '#10b981', borderRadius: 5 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
+      data: {
+        labels: hist.map(h => h.data),
+        datasets: [{ label: 'Volume (kg)', data: hist.map(h => h.volume), backgroundColor: '#10b981', borderRadius: 5 }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
     });
   }
 }
@@ -1414,12 +1530,10 @@ async function executarDiagnosticoIA() {
         studentData: coletarResumoDadosParaIA()
       })
     });
-
     const data = await resp.json();
     if (!resp.ok || !data.diagnostico) {
       throw new Error(data.error || 'Falha ao gerar diagnóstico com IA.');
     }
-
     db.diagnosticoIA = {
       geradoEm: new Date().toLocaleString('pt-BR'),
       ...data.diagnostico
@@ -1548,14 +1662,11 @@ function gerarAnaliseIA() {
               <button type="button" class="${abaVisaoDiagnosticoIA === 'treinador' ? 'btn-concluir' : 'btn-outline'}" style="padding:6px 12px; font-size:12px;" onclick="alternarVisaoDiagnosticoIA('treinador')">📋 Parecer Técnico (Treinador)</button>
             </div>
           </div>
-
           <p style="font-size:13.5px; margin-bottom:12px;">${diag.resumoExecutivo || ''}</p>
-
           <div style="margin-bottom:12px;">
             <strong style="display:block; margin-bottom:6px; font-size:13px;">🛡️ Radar de Riscos e Alertas</strong>
             ${riscosHtml}
           </div>
-
           ${conteudoVisao}
         </div>
       `;
@@ -1575,7 +1686,6 @@ function gerarAnaliseIA() {
       ${blocoDiagnostico}
     `;
   }
-
   renderizarChatIA();
 }
 
@@ -1642,12 +1752,10 @@ async function enviarPerguntaLivreIA(perguntaPronta = null) {
         history: chatHistoricoIA
       })
     });
-
     const data = await resp.json();
     if (!resp.ok || !data.reply) {
       throw new Error(data.error || 'Erro ao obter resposta da IA.');
     }
-
     chatHistoricoIA.push({ autor: 'ai', texto: data.reply });
   } catch (err) {
     chatHistoricoIA.push({
@@ -1661,10 +1769,12 @@ async function enviarPerguntaLivreIA(perguntaPronta = null) {
 }
 
 function perguntarIA(tema) {
+  const projecaoMeta = 'Com base no meu peso atual e na minha meta de peso, qual é a projeção realista de prazo e o que preciso manter na rotina?';
   const mapaPerguntas = {
     overtraining: 'Analise meu volume de treino e meu RPE médio atual. Estou com risco de fadiga excessiva ou overtraining?',
     macros: 'Avalie minha ingestão de proteínas e calorias de hoje em relação ao meu peso e objetivo. O que devo ajustar?',
-    meta: 'Com base no meu peso atual e na minha meta de peso, qual é a projeção realista de prazo e o que preciso manter na rotina?'
+    evolucao: projecaoMeta,
+    meta: projecaoMeta
   };
   enviarPerguntaLivreIA(mapaPerguntas[tema] || tema);
 }
@@ -1676,7 +1786,9 @@ function adicionarEventoCalendario() {
   const titulo = document.getElementById('cal-titulo').value.trim();
   if (!data || !titulo) return alert('Informe data e atividade.');
   db.calendario.push({ data, tipo, titulo, concluido: false });
-  salvarDB(); document.getElementById('cal-titulo').value = ''; renderizarCalendario();
+  salvarDB();
+  document.getElementById('cal-titulo').value = '';
+  renderizarCalendario();
 }
 
 function renderizarCalendario() {
@@ -1686,7 +1798,7 @@ function renderizarCalendario() {
     ? db.calendario.map((ev, i) => `
       <tr>
         <td>${ev.data}</td><td>${ev.tipo}</td>
-        <td style="${ev.concluido ? 'text-decoration:line-through; color:#71717a;' : ''}">${ev.titulo}</td>
+        <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">${ev.titulo}</td>
         <td>${ev.concluido ? '✅ Concluído' : '⏳ Planejado'}</td>
         <td><button class="btn-outline" onclick="db.calendario[${i}].concluido=!db.calendario[${i}].concluido; salvarDB(); renderizarCalendario();">Alternar</button></td>
       </tr>
@@ -1708,6 +1820,7 @@ function renderizarGamificacao() {
     { nome: 'Avaliação em Dia', desc: '2+ avaliações registradas', ok: db.avaliacoes.length >= 2 },
     { nome: 'Atleta Elite V3', desc: 'Alcançou 500 XP', ok: db.xp >= 500 }
   ];
+
   document.getElementById('g-nivel').textContent = `Nível ${nivel}`;
   document.getElementById('g-xp').textContent = `${db.xp} XP`;
   document.getElementById('g-medalhas-qtd').textContent = `${conquistas.filter(c => c.ok).length} / 6`;
@@ -1780,7 +1893,6 @@ async function salvarPerfil() {
   if (activeStudentId) {
     await supabaseClient.from('profiles').update({ full_name: db.perfil.nome }).eq('id', activeStudentId);
   }
-
   salvarDB();
   atualizarTudo();
   alert('Perfil salvo na nuvem com sucesso!');
@@ -1830,12 +1942,10 @@ function atualizarTudo() {
   document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
   const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
   document.getElementById('dash-dias-restantes').textContent = dias;
-
   document.getElementById('d-meta-peso').textContent = db.perfil.metaPeso ? `${Number(db.perfil.metaPeso).toFixed(1)} kg` : '-- kg';
 
   let mGorda = 0;
   let mMagra = 0;
-
   if (temAv) {
     mGorda = u.bf ? u.peso * (u.bf / 100) : 0;
     mMagra = u.bf ? u.peso - mGorda : 0;
@@ -1879,9 +1989,19 @@ function atualizarTudo() {
       type: 'line',
       data: {
         labels: db.avaliacoes.map(a => a.data),
-        datasets: [{ label: 'Peso (kg)', data: db.avaliacoes.map(a => a.peso), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', fill: true, tension: 0.35 }]
+        datasets: [{
+          label: 'Peso (kg)',
+          data: db.avaliacoes.map(a => a.peso),
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16,185,129,0.15)',
+          fill: true,
+          tension: 0.35
+        }]
       },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
     });
   }
 
@@ -1892,7 +2012,11 @@ function atualizarTudo() {
       type: 'doughnut',
       data: {
         labels: ['Massa Magra (kg)', 'Massa Gorda (kg)'],
-        datasets: [{ data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))], backgroundColor: ['#10b981', fatSliceColor], borderWidth: 0 }]
+        datasets: [{
+          data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))],
+          backgroundColor: ['#10b981', fatSliceColor],
+          borderWidth: 0
+        }]
       },
       options: { plugins: { legend: { labels: { color: legendColor } } } }
     });
