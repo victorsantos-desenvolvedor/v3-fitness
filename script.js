@@ -6,6 +6,40 @@ if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
 
+// ================= TEMA CLARO / ESCURO & MENU MOBILE =================
+function aplicarTemaSalvo() {
+  const tema = localStorage.getItem('v3_theme') || 'dark';
+  const isLight = tema === 'light';
+  document.body.classList.toggle('light-theme', isLight);
+
+  const btnLogin = document.getElementById('btn-tema-login');
+  const btnTopbar = document.getElementById('btn-tema-topbar');
+  if (btnLogin) btnLogin.textContent = isLight ? '🌙 Tema Escuro' : '☀️ Tema Claro';
+  if (btnTopbar) btnTopbar.textContent = isLight ? '🌙 Escuro' : '☀️ Claro';
+}
+
+function alternarTema() {
+  const isLightNow = document.body.classList.toggle('light-theme');
+  localStorage.setItem('v3_theme', isLightNow ? 'light' : 'dark');
+  aplicarTemaSalvo();
+  if (activeStudentId) atualizarTudo();
+}
+
+function toggleMenuMobile() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('mobile-overlay');
+  if (!sidebar) return;
+  const aberto = sidebar.classList.toggle('open');
+  if (overlay) overlay.classList.toggle('active', aberto);
+}
+
+function fecharMenuMobile() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('mobile-overlay');
+  if (sidebar) sidebar.classList.remove('open');
+  if (overlay) overlay.classList.remove('active');
+}
+
 function criarAlunoBase(nome, email, peso = 80.0, metaPeso = 75.0) {
   return {
     xp: 0,
@@ -60,6 +94,7 @@ function mostrarFeedbackAuth(msg, isError = true) {
 
 // ================= AUTENTICAÇÃO SUPABASE =================
 async function verificarSessao() {
+  aplicarTemaSalvo();
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (!session || !session.user) {
     document.getElementById('auth-screen').style.display = 'flex';
@@ -134,6 +169,7 @@ async function recuperarSenha() {
 }
 
 async function sairConta() {
+  fecharMenuMobile();
   await supabaseClient.auth.signOut();
   currentUser = null;
   currentProfile = null;
@@ -287,6 +323,7 @@ async function carregarListaAlunosSupabase() {
 }
 
 async function trocarAlunoAtivo(studentId) {
+  fecharMenuMobile();
   await carregarDadosAlunoSupabase(studentId);
 }
 
@@ -444,6 +481,7 @@ function mudarAba(nomeAba, botao) {
   document.getElementById('aba-' + nomeAba).classList.add('ativa');
   if (botao) botao.classList.add('active');
   document.getElementById('titulo-pagina').textContent = botao ? botao.textContent.replace(/^[^\w]+/, '') : nomeAba;
+  fecharMenuMobile();
   atualizarTudo();
 }
 
@@ -549,13 +587,16 @@ function renderizarCorridas() {
     </tr>
   `).join('');
 
+  const isLight = document.body.classList.contains('light-theme');
+  const tickColor = isLight ? '#475569' : '#a1a1aa';
+
   const ctx = document.getElementById('graficoCorrida');
   if (ctx) {
     if (chartCorrida) chartCorrida.destroy();
     chartCorrida = new Chart(ctx, {
       type: 'bar',
       data: { labels: db.corridas.map(c => c.data), datasets: [{ data: db.corridas.map(c => c.distancia), backgroundColor: '#10b981', borderRadius: 6 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
+      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
     });
   }
 }
@@ -724,13 +765,16 @@ function gerarComparativo() {
 
 // ================= ANALÍTICO & ASSISTENTE IA =================
 function renderizarAnalitico() {
+  const isLight = document.body.classList.contains('light-theme');
+  const tickColor = isLight ? '#475569' : '#a1a1aa';
+
   const ctx1 = document.getElementById('chartAnaliticoBF');
   if (ctx1) {
     if (chartAnBF) chartAnBF.destroy();
     chartAnBF = new Chart(ctx1, {
       type: 'line',
       data: { labels: db.avaliacoes.map(a => a.data), datasets: [{ label: '% Gordura', data: db.avaliacoes.map(a => a.bf), borderColor: '#10b981', tension: 0.3 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
+      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
     });
   }
   const ctx2 = document.getElementById('chartAnaliticoVol');
@@ -740,7 +784,7 @@ function renderizarAnalitico() {
     chartAnVol = new Chart(ctx2, {
       type: 'bar',
       data: { labels: hist.map(h => h.data), datasets: [{ label: 'Volume (kg)', data: hist.map(h => h.volume), backgroundColor: '#10b981', borderRadius: 5 }] },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
+      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
     });
   }
 }
@@ -941,6 +985,11 @@ function atualizarTudo() {
   document.getElementById('d-agua').textContent = `${db.aguaHoje} ml`;
   document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} g`;
 
+  const isLight = document.body.classList.contains('light-theme');
+  const tickColor = isLight ? '#475569' : '#a1a1aa';
+  const legendColor = isLight ? '#1e293b' : '#e4e4e7';
+  const fatSliceColor = isLight ? '#cbd5e1' : '#27272a';
+
   const ctxPeso = document.getElementById('graficoPeso');
   if (ctxPeso) {
     if (chartPeso) chartPeso.destroy();
@@ -950,7 +999,7 @@ function atualizarTudo() {
         labels: db.avaliacoes.map(a => a.data),
         datasets: [{ label: 'Peso (kg)', data: db.avaliacoes.map(a => a.peso), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', fill: true, tension: 0.35 }]
       },
-      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#a1a1aa' } }, y: { ticks: { color: '#a1a1aa' } } } }
+      options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } } }
     });
   }
 
@@ -961,9 +1010,9 @@ function atualizarTudo() {
       type: 'doughnut',
       data: {
         labels: ['Massa Magra (kg)', 'Massa Gorda (kg)'],
-        datasets: [{ data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))], backgroundColor: ['#10b981', '#27272a'], borderWidth: 0 }]
+        datasets: [{ data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))], backgroundColor: ['#10b981', fatSliceColor], borderWidth: 0 }]
       },
-      options: { plugins: { legend: { labels: { color: '#e4e4e7' } } } }
+      options: { plugins: { legend: { labels: { color: legendColor } } } }
     });
   }
 
