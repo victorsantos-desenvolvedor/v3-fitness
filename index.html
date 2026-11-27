@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>V3 Fitness | ERP Fitness Enterprise</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23073B3A'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='28' fill='%2300D2D3'%3EV3%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=7">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -678,10 +678,10 @@
           <button class="menu-btn" onclick="mudarAba('alimentacao', this)">🥗 Alimentação</button>
           <button class="menu-btn" onclick="mudarAba('evolucao', this)">📸 Evolução Corporal</button>
           <button class="menu-btn" onclick="mudarAba('analitico', this)">📈 Analítico Avançado</button>
-          <button class="menu-btn" onclick="mudarAba('calendario', this)">📅 Calendário</button>
+          <button class="menu-btn" onclick="mudarAba('calendario', this)">📅 Agenda</button>
           <button class="menu-btn" onclick="mudarAba('gamificacao', this)">🏆 Gamificação</button>
           <button class="menu-btn" onclick="mudarAba('assistente', this)">🤖 Assistente IA</button>
-          <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Alunos & Convites</button>
+          <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Equipe & Alunos</button>
           <button class="menu-btn" onclick="mudarAba('relatorios', this)">🖨️ Relatórios</button>
         </nav>
       </div>
@@ -1046,7 +1046,6 @@
               <option value="Treino C - Pernas e Ombros">Treino C - Pernas e Ombros</option>
             </select>
           </div>
-
           <div class="form-row">
             <select id="t-divisao">
               <option value="Treino A - Peito e Tríceps">Treino A - Peito e Tríceps</option>
@@ -1308,20 +1307,49 @@
         </div>
       </section>
 
-      <!-- ================= 10. CALENDÁRIO ================= -->
+      <!-- ================= 10. AGENDA ================= -->
       <section id="aba-calendario" class="aba">
+        <div class="cards-grid-3" style="margin-bottom: 16px;">
+          <div class="card">
+            <span class="card-label">Compromissos Hoje</span>
+            <h3 id="ag-hoje" class="card-valor">0</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Próximos 7 Dias</span>
+            <h3 id="ag-semana" class="card-valor">0</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Sessões Concluídas</span>
+            <h3 id="ag-concluidos" class="card-valor">0</h3>
+          </div>
+        </div>
+
         <div class="card form-card">
-          <h3>Agendar Treino, Corrida ou Avaliação</h3>
+          <div class="card-header-flex">
+            <div>
+              <span class="badge-emerald">AGENDA DO ATLETA & TREINADOR</span>
+              <h3 style="margin-top:6px;">Agendar Sessão, Avaliação ou Consulta</h3>
+            </div>
+            <div class="form-row">
+              <button type="button" class="btn-outline" onclick="filtrarAgenda('todos')">Todos</button>
+              <button type="button" class="btn-outline" onclick="filtrarAgenda('pendentes')">⏳ Pendentes</button>
+              <button type="button" class="btn-outline" onclick="filtrarAgenda('concluidos')">✅ Concluídos</button>
+            </div>
+          </div>
           <div class="form-row">
             <input type="date" id="cal-data">
+            <input type="time" id="cal-hora" value="08:00">
             <select id="cal-tipo">
-              <option value="Treino">🏋️ Treino</option>
+              <option value="Treino Presencial">🏋️ Treino Presencial</option>
+              <option value="Treino Online">📱 Treino Online</option>
+              <option value="Avaliação Física">📏 Avaliação Física</option>
               <option value="Corrida">🏃 Corrida</option>
-              <option value="Avaliação">📏 Avaliação</option>
+              <option value="Consulta / Retorno">🩺 Consulta / Retorno</option>
               <option value="Descanso">😴 Descanso</option>
             </select>
-            <input type="text" id="cal-titulo" placeholder="Descrição do evento">
-            <button class="btn-emerald" onclick="adicionarEventoCalendario()">Agendar</button>
+            <input type="text" id="cal-titulo" placeholder="Descrição da sessão (ex: Treino A + Bioimpedância)">
+            <input type="text" id="cal-obs" placeholder="Local ou observação (opcional)">
+            <button type="button" class="btn-emerald" onclick="adicionarEventoCalendario()">+ Agendar</button>
           </div>
         </div>
 
@@ -1329,11 +1357,12 @@
           <table class="tabela">
             <thead>
               <tr>
-                <th>Data</th>
+                <th>Data & Hora</th>
                 <th>Tipo</th>
                 <th>Atividade</th>
+                <th>Local / Obs</th>
                 <th>Status</th>
-                <th>Ação</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="lista-calendario"></tbody>
@@ -1348,7 +1377,6 @@
           <div class="card"><span class="card-label">XP Acumulado</span><h3 id="g-xp" class="card-valor">0 XP</h3></div>
           <div class="card"><span class="card-label">Conquistas</span><h3 id="g-medalhas-qtd" class="card-valor">0 / 6</h3></div>
         </div>
-
         <h4 class="section-title">Conquistas & Medalhas</h4>
         <div id="grid-conquistas" class="cards-grid-3"></div>
       </section>
@@ -1360,9 +1388,8 @@
             <span class="badge-emerald">DIAGNÓSTICO AUTOMÁTICO</span>
             <h3 style="margin:10px 0;">Análise Inteligente de Performance</h3>
             <div id="ia-relatorio-automatico" class="text-muted" style="line-height:1.7;"></div>
-            <button class="btn-emerald" style="margin-top:14px;" onclick="gerarAnaliseIA()">🔄 Atualizar Diagnóstico</button>
+            <button class="btn-emerald" style="margin-top:14px;" onclick="executarDiagnosticoIA()">🔄 Atualizar Diagnóstico</button>
           </div>
-
           <div class="card">
             <h3>Consultor Rápido V3</h3>
             <p class="text-muted" style="margin-bottom:12px;">Clique em uma análise rápida baseada nos seus dados reais:</p>
@@ -1378,39 +1405,46 @@
         </div>
       </section>
 
-      <!-- ================= 13. ALUNOS & CONVITES (ADMIN / COACH) ================= -->
+      <!-- ================= 13. EQUIPE & ALUNOS (3 NÍVEIS DE ACESSO) ================= -->
       <section id="aba-alunos" class="aba">
         <div class="card form-card">
           <div class="card-header-flex">
             <div>
-              <span class="badge-emerald">GESTÃO DE ACESSOS AUTORIZADOS</span>
-              <h3 style="margin-top:6px;">Vincular ou Convidar Aluno</h3>
+              <span class="badge-emerald">CONTROLE DE ACESSO • 3 NÍVEIS (DONO / TREINADOR / ALUNO)</span>
+              <h3 style="margin-top:6px;">Vincular ou Convidar Usuário</h3>
             </div>
             <a href="https://supabase.com/dashboard/project/ttnlrezqwaebooltxlnl/auth/users" target="_blank" class="btn-emerald" style="text-decoration:none; text-align:center;">+ Criar Login no Supabase</a>
           </div>
           <p class="text-muted" style="margin-bottom:12px; font-size:13px;">
-            Como o cadastro público está bloqueado por segurança, crie o e-mail e senha do aluno no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule-o abaixo ou clique em <strong>Sincronizar Carteira</strong>.
+            Crie o e-mail e senha no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule-o abaixo ou clique em <strong>Sincronizar Carteira</strong>. Cada conta possui banco de dados 100% isolado.
           </p>
           <div class="form-row">
-            <input type="text" id="novo-aluno-nome" placeholder="Nome do Aluno">
+            <input type="text" id="novo-aluno-nome" placeholder="Nome Completo">
             <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase">
+            <select id="novo-aluno-role" style="max-width:190px;">
+              <option value="student">🏃 Aluno / Atleta</option>
+              <option value="trainer">🏋️ Treinador / Profissional</option>
+            </select>
             <input type="number" step="0.1" id="novo-aluno-peso" placeholder="Peso Inicial (kg)">
             <input type="number" step="0.1" id="novo-aluno-meta" placeholder="Meta de Peso (kg)">
-            <button class="btn-emerald" onclick="cadastrarNovoAluno()">Vincular Aluno</button>
+            <button class="btn-emerald" onclick="cadastrarNovoAluno()">Vincular Usuário</button>
             <button class="btn-outline" onclick="carregarListaAlunosSupabase()">🔄 Sincronizar Carteira</button>
           </div>
         </div>
-
         <div class="card">
-          <h4>Carteira de Usuários Autorizados</h4>
+          <div class="card-header-flex">
+            <h4>Carteira de Usuários Autorizados</h4>
+            <small id="resumo-niveis-acesso" class="text-muted"></small>
+          </div>
           <table class="tabela">
             <thead>
               <tr>
                 <th>Nome</th>
                 <th>E-mail</th>
-                <th>Perfil</th>
+                <th>Nível de Acesso</th>
+                <th>Treinador Responsável</th>
                 <th>Status</th>
-                <th>Ação</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="tabela-alunos"></tbody>
@@ -1429,31 +1463,9 @@
         </div>
         <div class="folha-relatorio" id="folha-impressao"></div>
       </section>
-
     </main>
   </div>
 
-  <script>
-    function sincronizarFotoInput(camInput, targetInputId, statusId) {
-      const target = document.getElementById(targetInputId);
-      if (target && camInput.files && camInput.files.length > 0) {
-        const dt = new DataTransfer();
-        dt.items.add(camInput.files[0]);
-        target.files = dt.files;
-      }
-      marcarFotoSelecionada(camInput, statusId);
-    }
-
-    function marcarFotoSelecionada(inputEl, statusId) {
-      const badge = document.getElementById(statusId);
-      if (!badge) return;
-      if (inputEl.files && inputEl.files.length > 0) {
-        badge.classList.add('visible');
-      } else {
-        badge.classList.remove('visible');
-      }
-    }
-  </script>
-  <script src="script.js?v=6"></script>
+  <script src="script.js?v=7"></script>
 </body>
 </html>
