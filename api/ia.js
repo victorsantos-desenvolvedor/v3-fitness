@@ -22,8 +22,7 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'Dados do aluno não enviados.' });
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-
+const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     if (mode === 'diagnostico') {
       const promptDiagnostico = `
 Você é um especialista sênior em Fisiologia do Exercício, Treinamento de Força, Nutrição Esportiva e Prevenção de Lesões da plataforma V3 Fitness.
