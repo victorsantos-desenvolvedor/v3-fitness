@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>V3 Fitness | ERP Fitness Enterprise</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23073B3A'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='28' fill='%2300D2D3'%3EV3%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
   <style>
     /* ================= BOTÃO DE MENU MOBILE & AJUSTES GERAIS ================= */
     .mobile-menu-btn {
@@ -68,6 +68,106 @@
 
     .btn-whatsapp:hover {
       opacity: 0.9;
+    }
+
+    /* ================= BOTÕES DUPLOS: CÂMERA + GALERIA ================= */
+    .media-capture-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-cam-trigger {
+      background: rgba(0, 210, 211, 0.12);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.45);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-cam-trigger:hover {
+      background: rgba(0, 210, 211, 0.22);
+    }
+
+    .btn-gal-trigger {
+      background: transparent;
+      color: inherit;
+      border: 1px solid #3f3f46;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-gal-trigger:hover {
+      border-color: #10b981;
+      color: #10b981;
+    }
+
+    .photo-slot {
+      cursor: default !important;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    .slot-action-bar {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+      justify-content: center;
+      margin-top: auto;
+    }
+
+    .slot-action-bar .btn-cam-trigger,
+    .slot-action-bar .btn-gal-trigger {
+      flex: 1;
+      padding: 7px 8px;
+      font-size: 12px;
+    }
+
+    .file-selected-pill {
+      font-size: 11px;
+      color: #10b981;
+      font-weight: 600;
+      display: none;
+    }
+
+    .file-selected-pill.visible {
+      display: inline-block;
+    }
+
+    .cloud-storage-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(7, 59, 58, 0.35);
+      border: 1px solid rgba(0, 210, 211, 0.3);
+      margin-bottom: 14px;
+      font-size: 12.5px;
     }
 
     /* ================= VISUALIZADOR 360° & COMPARATIVO DE FOTOS ================= */
@@ -192,6 +292,24 @@
 
     body.light-theme .comp-photo-slot {
       background: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme .cloud-storage-banner {
+      background: #ecfdf5 !important;
+      border-color: #a7f3d0 !important;
+      color: #065f46 !important;
+    }
+
+    body.light-theme .btn-cam-trigger {
+      background: #073B3A !important;
+      color: #00D2D3 !important;
+      border-color: #073B3A !important;
+    }
+
+    body.light-theme .btn-gal-trigger {
+      background: #ffffff !important;
+      color: #1e293b !important;
       border-color: #cbd5e1 !important;
     }
 
@@ -435,9 +553,15 @@
       .form-row label,
       .card-header-flex select,
       .card-header-flex a,
-      .card-header-flex button {
+      .card-header-flex button,
+      .media-capture-group {
         width: 100% !important;
         max-width: 100% !important;
+      }
+
+      .media-capture-group .btn-cam-trigger,
+      .media-capture-group .btn-gal-trigger {
+        flex: 1;
       }
 
       .countdown-box {
@@ -481,13 +605,11 @@
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
         <button type="button" id="btn-tema-login" class="btn-outline theme-toggle-btn" style="padding:6px 12px; font-size:12px;" onclick="alternarTema()">☀️ Tema Claro</button>
       </div>
-
       <div class="auth-logo">
         <div class="logo-icon">V3</div>
         <h2>V3 Fitness</h2>
         <p class="text-muted">Acesso Restrito • Treinadores e Alunos Autorizados</p>
       </div>
-
       <form id="form-login" onsubmit="fazerLogin(event)">
         <div class="input-group">
           <label>E-mail cadastrado</label>
@@ -541,7 +663,9 @@
             <span id="side-nivel">Nível 1</span>
             <span id="side-xp" style="color:#10b981;">0 XP</span>
           </div>
-          <div class="progress-bar"><div id="side-xp-bar" class="progress-fill-emerald"></div></div>
+          <div class="progress-bar">
+            <div id="side-xp-bar" class="progress-fill-emerald"></div>
+          </div>
         </div>
 
         <nav class="menu">
@@ -603,27 +727,70 @@
 
         <h4 class="section-title">Composição Corporal & Métricas</h4>
         <div class="cards-grid-4">
-          <div class="card"><span class="card-label">Peso Atual</span><h3 id="d-peso" class="card-valor">-- kg</h3><small id="d-diff-peso" class="text-muted"></small></div>
-          <div class="card"><span class="card-label">Meta de Peso</span><h3 id="d-meta-peso" class="card-valor">-- kg</h3></div>
-          <div class="card"><span class="card-label">% Gordura</span><h3 id="d-bf" class="card-valor">-- %</h3></div>
-          <div class="card"><span class="card-label">Massa Magra</span><h3 id="d-magra" class="card-valor">-- kg</h3></div>
-          <div class="card"><span class="card-label">Massa Gorda</span><h3 id="d-gorda" class="card-valor">-- kg</h3></div>
-          <div class="card"><span class="card-label">IMC</span><h3 id="d-imc" class="card-valor">--</h3></div>
-          <div class="card"><span class="card-label">Cintura</span><h3 id="d-cintura" class="card-valor">-- cm</h3></div>
-          <div class="card"><span class="card-label">RCQ</span><h3 id="d-rcq" class="card-valor">--</h3></div>
+          <div class="card">
+            <span class="card-label">Peso Atual</span>
+            <h3 id="d-peso" class="card-valor">-- kg</h3>
+            <small id="d-diff-peso" class="text-muted"></small>
+          </div>
+          <div class="card">
+            <span class="card-label">Meta de Peso</span>
+            <h3 id="d-meta-peso" class="card-valor">-- kg</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">% Gordura</span>
+            <h3 id="d-bf" class="card-valor">-- %</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Massa Magra</span>
+            <h3 id="d-magra" class="card-valor">-- kg</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Massa Gorda</span>
+            <h3 id="d-gorda" class="card-valor">-- kg</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">IMC</span>
+            <h3 id="d-imc" class="card-valor">--</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Cintura</span>
+            <h3 id="d-cintura" class="card-valor">-- cm</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">RCQ</span>
+            <h3 id="d-rcq" class="card-valor">--</h3>
+          </div>
         </div>
 
         <h4 class="section-title">Rotina & Consistência</h4>
         <div class="cards-grid-4">
-          <div class="card"><span class="card-label">Treinos Concluídos</span><h3 id="d-treinos" class="card-valor">0</h3></div>
-          <div class="card"><span class="card-label">KM Percorridos</span><h3 id="d-km" class="card-valor">0.0 km</h3></div>
-          <div class="card"><span class="card-label">Água Hoje</span><h3 id="d-agua" class="card-valor">0 ml</h3></div>
-          <div class="card"><span class="card-label">Proteína Hoje</span><h3 id="d-proteina" class="card-valor">0 g</h3></div>
+          <div class="card">
+            <span class="card-label">Treinos Concluídos</span>
+            <h3 id="d-treinos" class="card-valor">0</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">KM Percorridos</span>
+            <h3 id="d-km" class="card-valor">0.0 km</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Água Hoje</span>
+            <h3 id="d-agua" class="card-valor">0 ml</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Proteína Hoje</span>
+            <h3 id="d-proteina" class="card-valor">0 g</h3>
+          </div>
         </div>
 
         <div class="cards-grid-2" style="margin-top: 20px;">
-          <div class="card"><h4>Evolução do Peso (kg)</h4><canvas id="graficoPeso" height="115"></canvas></div>
-          <div class="card"><h4>Composição Corporal (Magra vs Gorda)</h4><canvas id="graficoComposicao" height="115"></canvas></div>
+          <div class="card">
+            <h4>Evolução do Peso (kg)</h4>
+            <canvas id="graficoPeso" height="115"></canvas>
+          </div>
+          <div class="card">
+            <h4>Composição Corporal (Magra vs Gorda)</h4>
+            <canvas id="graficoComposicao" height="115"></canvas>
+          </div>
         </div>
       </section>
 
@@ -634,18 +801,30 @@
             <img id="perfil-preview-foto" src="https://ui-avatars.com/api/?name=V3&background=10b981&color=fff" class="avatar-lg">
             <div>
               <h3>Foto de Perfil do Atleta</h3>
-              <p class="text-muted" style="margin-bottom:8px;">Personalize seu perfil com uma foto real</p>
-              <label class="btn-outline" style="cursor:pointer; display:inline-block;">
-                📷 Escolher Foto
-                <input type="file" accept="image/*" style="display:none;" onchange="uploadFotoPerfil(event)">
-              </label>
+              <p class="text-muted" style="margin-bottom:8px;">Tire uma selfie na hora ou escolha da galeria</p>
+              <div class="media-capture-group">
+                <label class="btn-cam-trigger">
+                  📸 Tirar Foto
+                  <input type="file" accept="image/*" capture="user" style="display:none;" onchange="uploadFotoPerfil(event)">
+                </label>
+                <label class="btn-gal-trigger">
+                  🖼️ Galeria
+                  <input type="file" accept="image/*" style="display:none;" onchange="uploadFotoPerfil(event)">
+                </label>
+              </div>
             </div>
           </div>
 
           <h4 class="section-title">Dados Pessoais & Metas</h4>
           <div class="form-grid">
             <div><label>Nome Completo</label><input type="text" id="p-nome"></div>
-            <div><label>Sexo</label><select id="p-sexo"><option value="masculino">Masculino</option><option value="feminino">Feminino</option></select></div>
+            <div>
+              <label>Sexo</label>
+              <select id="p-sexo">
+                <option value="masculino">Masculino</option>
+                <option value="feminino">Feminino</option>
+              </select>
+            </div>
             <div><label>Idade</label><input type="number" id="p-idade"></div>
             <div><label>Telefone / WhatsApp</label><input type="text" id="p-telefone" placeholder="(82) 99999-9999"></div>
             <div><label>Altura (cm)</label><input type="number" id="p-altura"></div>
@@ -672,7 +851,10 @@
           <h4>Backup Completo do Banco de Dados</h4>
           <div class="form-row" style="margin-top:10px;">
             <button class="btn-outline" onclick="exportarBackup()">⬇️ Exportar Backup (.json)</button>
-            <label class="btn-outline" style="cursor:pointer; text-align:center;">⬆️ Restaurar Backup<input type="file" accept=".json" style="display:none;" onchange="importarBackup(event)"></label>
+            <label class="btn-outline" style="cursor:pointer; text-align:center;">
+              ⬆️ Restaurar Backup
+              <input type="file" accept=".json" style="display:none;" onchange="importarBackup(event)">
+            </label>
           </div>
         </div>
       </section>
@@ -703,22 +885,57 @@
           </div>
 
           <h4 class="section-title">Registro Fotográfico (4 Ângulos)</h4>
+          <div class="cloud-storage-banner">
+            <span>☁️ <strong>Armazenamento Inteligente:</strong> As 4 fotos são comprimidas automaticamente e organizadas em pastas por <em>Treinador / Aluno / Data</em> sem encher a memória do celular.</span>
+          </div>
+
           <div class="photos-4-grid">
-            <div class="photo-slot" onclick="document.getElementById('foto-frente').click()">
-              <img id="prev-frente" style="display:none;"><span id="lbl-frente">📷 Frente<br><small>Clique para anexar</small></span>
+            <!-- Ângulo 1: Frente -->
+            <div class="photo-slot">
+              <img id="prev-frente" style="display:none;">
+              <span id="lbl-frente">📷 <strong>Frente</strong><br><small>Tire na hora ou escolha da galeria</small></span>
+              <input type="file" id="cam-frente" accept="image/*" capture="environment" style="display:none;" onchange="carregarSlotFoto(event, 'frente')">
               <input type="file" id="foto-frente" accept="image/*" style="display:none;" onchange="carregarSlotFoto(event, 'frente')">
+              <div class="slot-action-bar">
+                <button type="button" class="btn-cam-trigger" onclick="document.getElementById('cam-frente').click()">📸 Câmera</button>
+                <button type="button" class="btn-gal-trigger" onclick="document.getElementById('foto-frente').click()">🖼️ Galeria</button>
+              </div>
             </div>
-            <div class="photo-slot" onclick="document.getElementById('foto-dir').click()">
-              <img id="prev-dir" style="display:none;"><span id="lbl-dir">📷 Lado Direito<br><small>Clique para anexar</small></span>
+
+            <!-- Ângulo 2: Lado Direito -->
+            <div class="photo-slot">
+              <img id="prev-dir" style="display:none;">
+              <span id="lbl-dir">📷 <strong>Lado Direito</strong><br><small>Tire na hora ou escolha da galeria</small></span>
+              <input type="file" id="cam-dir" accept="image/*" capture="environment" style="display:none;" onchange="carregarSlotFoto(event, 'dir')">
               <input type="file" id="foto-dir" accept="image/*" style="display:none;" onchange="carregarSlotFoto(event, 'dir')">
+              <div class="slot-action-bar">
+                <button type="button" class="btn-cam-trigger" onclick="document.getElementById('cam-dir').click()">📸 Câmera</button>
+                <button type="button" class="btn-gal-trigger" onclick="document.getElementById('foto-dir').click()">🖼️ Galeria</button>
+              </div>
             </div>
-            <div class="photo-slot" onclick="document.getElementById('foto-esq').click()">
-              <img id="prev-esq" style="display:none;"><span id="lbl-esq">📷 Lado Esquerdo<br><small>Clique para anexar</small></span>
+
+            <!-- Ângulo 3: Lado Esquerdo -->
+            <div class="photo-slot">
+              <img id="prev-esq" style="display:none;">
+              <span id="lbl-esq">📷 <strong>Lado Esquerdo</strong><br><small>Tire na hora ou escolha da galeria</small></span>
+              <input type="file" id="cam-esq" accept="image/*" capture="environment" style="display:none;" onchange="carregarSlotFoto(event, 'esq')">
               <input type="file" id="foto-esq" accept="image/*" style="display:none;" onchange="carregarSlotFoto(event, 'esq')">
+              <div class="slot-action-bar">
+                <button type="button" class="btn-cam-trigger" onclick="document.getElementById('cam-esq').click()">📸 Câmera</button>
+                <button type="button" class="btn-gal-trigger" onclick="document.getElementById('foto-esq').click()">🖼️ Galeria</button>
+              </div>
             </div>
-            <div class="photo-slot" onclick="document.getElementById('foto-costas').click()">
-              <img id="prev-costas" style="display:none;"><span id="lbl-costas">📷 Costas<br><small>Clique para anexar</small></span>
+
+            <!-- Ângulo 4: Costas -->
+            <div class="photo-slot">
+              <img id="prev-costas" style="display:none;">
+              <span id="lbl-costas">📷 <strong>Costas</strong><br><small>Tire na hora ou escolha da galeria</small></span>
+              <input type="file" id="cam-costas" accept="image/*" capture="environment" style="display:none;" onchange="carregarSlotFoto(event, 'costas')">
               <input type="file" id="foto-costas" accept="image/*" style="display:none;" onchange="carregarSlotFoto(event, 'costas')">
+              <div class="slot-action-bar">
+                <button type="button" class="btn-cam-trigger" onclick="document.getElementById('cam-costas').click()">📸 Câmera</button>
+                <button type="button" class="btn-gal-trigger" onclick="document.getElementById('foto-costas').click()">🖼️ Galeria</button>
+              </div>
             </div>
           </div>
 
@@ -737,7 +954,18 @@
         <div class="card">
           <h4>Histórico de Avaliações</h4>
           <table class="tabela">
-            <thead><tr><th>Data</th><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>IMC</th><th>Cintura</th><th>RCQ</th><th>Fotos</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Peso</th>
+                <th>% Gordura</th>
+                <th>Massa Magra</th>
+                <th>IMC</th>
+                <th>Cintura</th>
+                <th>RCQ</th>
+                <th>Fotos</th>
+              </tr>
+            </thead>
             <tbody id="historico-avaliacoes"></tbody>
           </table>
         </div>
@@ -745,7 +973,6 @@
 
       <!-- ================= 4. COMPARATIVOS ================= -->
       <section id="aba-comparativos" class="aba">
-        <!-- Cabeçalho exibido apenas na exportação PDF -->
         <div id="print-comp-header" class="card" style="display:none; margin-bottom:14px;">
           <h2 style="margin-bottom:4px;">V3 FITNESS — COMPARATIVO DE EVOLUÇÃO FÍSICA</h2>
           <p id="print-comp-subtitle" style="font-size:13px; color:#475569;"></p>
@@ -760,8 +987,14 @@
             </div>
           </div>
           <div class="form-row">
-            <div style="flex:1;"><label class="card-label">Avaliação Inicial (Antes)</label><select id="comp-av1" onchange="gerarComparativo()"></select></div>
-            <div style="flex:1;"><label class="card-label">Avaliação Comparada (Depois)</label><select id="comp-av2" onchange="gerarComparativo()"></select></div>
+            <div style="flex:1;">
+              <label class="card-label">Avaliação Inicial (Antes)</label>
+              <select id="comp-av1" onchange="gerarComparativo()"></select>
+            </div>
+            <div style="flex:1;">
+              <label class="card-label">Avaliação Comparada (Depois)</label>
+              <select id="comp-av2" onchange="gerarComparativo()"></select>
+            </div>
           </div>
         </div>
 
@@ -776,8 +1009,14 @@
           <h3>Comparativo Livre — Fotos da Galeria de Evolução</h3>
           <p class="text-muted" style="margin-bottom:10px; font-size:13px;">Compare quaisquer duas fotos registradas na aba Evolução Corporal, mesmo sem avaliação física completa.</p>
           <div class="form-row">
-            <div style="flex:1;"><label class="card-label">Foto 1 (Antes)</label><select id="comp-gal-1" onchange="gerarComparativoGaleria()"></select></div>
-            <div style="flex:1;"><label class="card-label">Foto 2 (Depois)</label><select id="comp-gal-2" onchange="gerarComparativoGaleria()"></select></div>
+            <div style="flex:1;">
+              <label class="card-label">Foto 1 (Antes)</label>
+              <select id="comp-gal-1" onchange="gerarComparativoGaleria()"></select>
+            </div>
+            <div style="flex:1;">
+              <label class="card-label">Foto 2 (Depois)</label>
+              <select id="comp-gal-2" onchange="gerarComparativoGaleria()"></select>
+            </div>
           </div>
           <div id="comparativo-galeria-box" class="cards-grid-2" style="margin-top:14px;"></div>
         </div>
@@ -807,6 +1046,7 @@
               <option value="Treino C - Pernas e Ombros">Treino C - Pernas e Ombros</option>
             </select>
           </div>
+
           <div class="form-row">
             <select id="t-divisao">
               <option value="Treino A - Peito e Tríceps">Treino A - Peito e Tríceps</option>
@@ -817,10 +1057,17 @@
             <input type="number" id="t-series" placeholder="Séries">
             <input type="number" id="t-reps" placeholder="Reps">
             <input type="number" id="t-carga" placeholder="Carga (kg)">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
-              📷 Foto
-              <input type="file" id="t-foto" accept="image/*" style="display:none;">
-            </label>
+            <div class="media-capture-group">
+              <label class="btn-cam-trigger">
+                📸 Câmera
+                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="sincronizarFotoInput(this, 't-foto', 't-foto-status')">
+              </label>
+              <label class="btn-gal-trigger">
+                🖼️ Galeria
+                <input type="file" id="t-foto" accept="image/*" style="display:none;" onchange="marcarFotoSelecionada(this, 't-foto-status')">
+              </label>
+            </div>
+            <span id="t-foto-status" class="file-selected-pill">✅ Foto pronta</span>
             <button class="btn-emerald" onclick="adicionarExercicio()">+ Adicionar</button>
           </div>
         </div>
@@ -830,7 +1077,16 @@
         <h4 class="section-title">Histórico de Sessões Concluídas</h4>
         <div class="card">
           <table class="tabela">
-            <thead><tr><th>Data</th><th>Divisão</th><th>Exercício</th><th>Séries/Carga</th><th>Volume Total</th><th>RPE</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Divisão</th>
+                <th>Exercício</th>
+                <th>Séries/Carga</th>
+                <th>Volume Total</th>
+                <th>RPE</th>
+              </tr>
+            </thead>
             <tbody id="historico-treinos"></tbody>
           </table>
         </div>
@@ -844,24 +1100,51 @@
           <div class="card"><span class="card-label">Pace Médio</span><h3 id="c-pace-medio" class="card-valor">0:00 /km</h3></div>
           <div class="card"><span class="card-label">Sessões</span><h3 id="c-qtd" class="card-valor">0</h3></div>
         </div>
+
         <div class="card form-card" style="margin-top:20px;">
           <h3>Registrar Corrida + Print do Relógio/Strava (+60 XP)</h3>
           <div class="form-row">
-            <select id="c-tipo"><option value="Regenerativa">Regenerativa</option><option value="Fácil">Fácil</option><option value="Intervalado">Intervalado</option><option value="Longão">Longão</option></select>
+            <select id="c-tipo">
+              <option value="Regenerativa">Regenerativa</option>
+              <option value="Fácil">Fácil</option>
+              <option value="Intervalado">Intervalado</option>
+              <option value="Longão">Longão</option>
+            </select>
             <input type="number" step="0.1" id="c-distancia" placeholder="Distância km">
             <input type="number" id="c-tempo" placeholder="Tempo min">
             <input type="number" id="c-fc" placeholder="FC Média bpm">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
-              📷 Print Percurso
-              <input type="file" id="c-foto" accept="image/*" style="display:none;">
-            </label>
+            <div class="media-capture-group">
+              <label class="btn-cam-trigger">
+                📸 Câmera
+                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="sincronizarFotoInput(this, 'c-foto', 'c-foto-status')">
+              </label>
+              <label class="btn-gal-trigger">
+                🖼️ Galeria
+                <input type="file" id="c-foto" accept="image/*" style="display:none;" onchange="marcarFotoSelecionada(this, 'c-foto-status')">
+              </label>
+            </div>
+            <span id="c-foto-status" class="file-selected-pill">✅ Print pronto</span>
             <button class="btn-emerald" onclick="registrarCorrida()">Salvar Corrida</button>
           </div>
         </div>
-        <div class="card"><canvas id="graficoCorrida" height="80"></canvas></div>
+
+        <div class="card">
+          <canvas id="graficoCorrida" height="80"></canvas>
+        </div>
+
         <div class="card" style="margin-top:20px;">
           <table class="tabela">
-            <thead><tr><th>Data</th><th>Tipo</th><th>Distância</th><th>Tempo</th><th>Pace</th><th>FC</th><th>Registro</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Tipo</th>
+                <th>Distância</th>
+                <th>Tempo</th>
+                <th>Pace</th>
+                <th>FC</th>
+                <th>Registro</th>
+              </tr>
+            </thead>
             <tbody id="historico-corridas"></tbody>
           </table>
         </div>
@@ -870,29 +1153,69 @@
       <!-- ================= 7. ALIMENTAÇÃO ================= -->
       <section id="aba-alimentacao" class="aba">
         <div class="cards-grid-4">
-          <div class="card"><span class="card-label">Calorias Hoje</span><h3 id="a-calorias" class="card-valor">0 kcal</h3><div class="progress-bar"><div id="bar-cal" class="progress-fill-emerald"></div></div></div>
-          <div class="card"><span class="card-label">Proteína Hoje</span><h3 id="a-proteina" class="card-valor">0 g</h3><div class="progress-bar"><div id="bar-prot" class="progress-fill-emerald"></div></div></div>
-          <div class="card"><span class="card-label">Carboidratos</span><h3 id="a-carbo" class="card-valor">0 g</h3></div>
-          <div class="card"><span class="card-label">Hidratação</span><h3 id="a-agua" class="card-valor">0 ml</h3><div class="progress-bar"><div id="bar-agua" class="progress-fill-emerald"></div></div></div>
+          <div class="card">
+            <span class="card-label">Calorias Hoje</span>
+            <h3 id="a-calorias" class="card-valor">0 kcal</h3>
+            <div class="progress-bar"><div id="bar-cal" class="progress-fill-emerald"></div></div>
+          </div>
+          <div class="card">
+            <span class="card-label">Proteína Hoje</span>
+            <h3 id="a-proteina" class="card-valor">0 g</h3>
+            <div class="progress-bar"><div id="bar-prot" class="progress-fill-emerald"></div></div>
+          </div>
+          <div class="card">
+            <span class="card-label">Carboidratos</span>
+            <h3 id="a-carbo" class="card-valor">0 g</h3>
+          </div>
+          <div class="card">
+            <span class="card-label">Hidratação</span>
+            <h3 id="a-agua" class="card-valor">0 ml</h3>
+            <div class="progress-bar"><div id="bar-agua" class="progress-fill-emerald"></div></div>
+          </div>
         </div>
+
         <div class="card form-card" style="margin-top:20px;">
           <h3>Registrar Refeição + Foto do Prato (+15 XP)</h3>
           <div class="form-row">
-            <select id="a-refeicao"><option value="Café da Manhã">Café da Manhã</option><option value="Almoço">Almoço</option><option value="Pré-Treino">Pré-Treino</option><option value="Pós-Treino">Pós-Treino</option><option value="Jantar">Jantar</option></select>
+            <select id="a-refeicao">
+              <option value="Café da Manhã">Café da Manhã</option>
+              <option value="Almoço">Almoço</option>
+              <option value="Pré-Treino">Pré-Treino</option>
+              <option value="Pós-Treino">Pós-Treino</option>
+              <option value="Jantar">Jantar</option>
+            </select>
             <input type="text" id="a-alimento" placeholder="Descrição da refeição">
             <input type="number" id="a-kcal" placeholder="Kcal">
             <input type="number" id="a-prot" placeholder="Proteína (g)">
             <input type="number" id="a-carb" placeholder="Carbo (g)">
-            <label class="btn-outline" style="cursor:pointer; display:flex; align-items:center; justify-content:center;">
-              📷 Foto Prato
-              <input type="file" id="a-foto" accept="image/*" style="display:none;">
-            </label>
+            <div class="media-capture-group">
+              <label class="btn-cam-trigger">
+                📸 Câmera
+                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="sincronizarFotoInput(this, 'a-foto', 'a-foto-status')">
+              </label>
+              <label class="btn-gal-trigger">
+                🖼️ Galeria
+                <input type="file" id="a-foto" accept="image/*" style="display:none;" onchange="marcarFotoSelecionada(this, 'a-foto-status')">
+              </label>
+            </div>
+            <span id="a-foto-status" class="file-selected-pill">✅ Foto pronta</span>
             <button class="btn-emerald" onclick="registrarRefeicao()">+ Registrar</button>
           </div>
         </div>
+
         <div class="card">
           <table class="tabela">
-            <thead><tr><th>Foto</th><th>Refeição</th><th>Descrição</th><th>Calorias</th><th>Proteína</th><th>Carbo</th><th>Ação</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Foto</th>
+                <th>Refeição</th>
+                <th>Descrição</th>
+                <th>Calorias</th>
+                <th>Proteína</th>
+                <th>Carbo</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
             <tbody id="lista-refeicoes"></tbody>
           </table>
         </div>
@@ -935,12 +1258,28 @@
           <h3>Publicar Foto na Galeria de Evolução</h3>
           <div class="form-row">
             <input type="date" id="gal-data">
-            <select id="gal-angulo"><option value="Frente">Frente</option><option value="Lado Direito">Lado Direito</option><option value="Lado Esquerdo">Lado Esquerdo</option><option value="Costas">Costas</option></select>
+            <select id="gal-angulo">
+              <option value="Frente">Frente</option>
+              <option value="Lado Direito">Lado Direito</option>
+              <option value="Lado Esquerdo">Lado Esquerdo</option>
+              <option value="Costas">Costas</option>
+            </select>
             <input type="number" step="0.1" id="gal-peso" placeholder="Peso (kg)">
-            <input type="file" id="gal-file" accept="image/*">
+            <div class="media-capture-group">
+              <label class="btn-cam-trigger">
+                📸 Tirar Foto
+                <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="sincronizarFotoInput(this, 'gal-file', 'gal-foto-status')">
+              </label>
+              <label class="btn-gal-trigger">
+                🖼️ Galeria
+                <input type="file" id="gal-file" accept="image/*" style="display:none;" onchange="marcarFotoSelecionada(this, 'gal-foto-status')">
+              </label>
+            </div>
+            <span id="gal-foto-status" class="file-selected-pill">✅ Foto pronta</span>
             <button class="btn-emerald" onclick="adicionarFotoGaleria()">📸 Publicar</button>
           </div>
         </div>
+
         <div id="galeria-grid" class="cards-grid-3"></div>
       </section>
 
@@ -957,8 +1296,14 @@
             </div>
           </div>
           <div class="cards-grid-2">
-            <div class="card"><h4>Tendência de % de Gordura</h4><canvas id="chartAnaliticoBF" height="120"></canvas></div>
-            <div class="card"><h4>Volume Total Levantado por Sessão (kg)</h4><canvas id="chartAnaliticoVol" height="120"></canvas></div>
+            <div class="card">
+              <h4>Tendência de % de Gordura</h4>
+              <canvas id="chartAnaliticoBF" height="120"></canvas>
+            </div>
+            <div class="card">
+              <h4>Volume Total Levantado por Sessão (kg)</h4>
+              <canvas id="chartAnaliticoVol" height="120"></canvas>
+            </div>
           </div>
         </div>
       </section>
@@ -969,14 +1314,28 @@
           <h3>Agendar Treino, Corrida ou Avaliação</h3>
           <div class="form-row">
             <input type="date" id="cal-data">
-            <select id="cal-tipo"><option value="Treino">🏋️ Treino</option><option value="Corrida">🏃 Corrida</option><option value="Avaliação">📏 Avaliação</option><option value="Descanso">😴 Descanso</option></select>
+            <select id="cal-tipo">
+              <option value="Treino">🏋️ Treino</option>
+              <option value="Corrida">🏃 Corrida</option>
+              <option value="Avaliação">📏 Avaliação</option>
+              <option value="Descanso">😴 Descanso</option>
+            </select>
             <input type="text" id="cal-titulo" placeholder="Descrição do evento">
             <button class="btn-emerald" onclick="adicionarEventoCalendario()">Agendar</button>
           </div>
         </div>
+
         <div class="card">
           <table class="tabela">
-            <thead><tr><th>Data</th><th>Tipo</th><th>Atividade</th><th>Status</th><th>Ação</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Tipo</th>
+                <th>Atividade</th>
+                <th>Status</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
             <tbody id="lista-calendario"></tbody>
           </table>
         </div>
@@ -989,6 +1348,7 @@
           <div class="card"><span class="card-label">XP Acumulado</span><h3 id="g-xp" class="card-valor">0 XP</h3></div>
           <div class="card"><span class="card-label">Conquistas</span><h3 id="g-medalhas-qtd" class="card-valor">0 / 6</h3></div>
         </div>
+
         <h4 class="section-title">Conquistas & Medalhas</h4>
         <div id="grid-conquistas" class="cards-grid-3"></div>
       </section>
@@ -1002,6 +1362,7 @@
             <div id="ia-relatorio-automatico" class="text-muted" style="line-height:1.7;"></div>
             <button class="btn-emerald" style="margin-top:14px;" onclick="gerarAnaliseIA()">🔄 Atualizar Diagnóstico</button>
           </div>
+
           <div class="card">
             <h3>Consultor Rápido V3</h3>
             <p class="text-muted" style="margin-bottom:12px;">Clique em uma análise rápida baseada nos seus dados reais:</p>
@@ -1039,10 +1400,19 @@
             <button class="btn-outline" onclick="carregarListaAlunosSupabase()">🔄 Sincronizar Carteira</button>
           </div>
         </div>
+
         <div class="card">
           <h4>Carteira de Usuários Autorizados</h4>
           <table class="tabela">
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ação</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>E-mail</th>
+                <th>Perfil</th>
+                <th>Status</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
             <tbody id="tabela-alunos"></tbody>
           </table>
         </div>
@@ -1059,9 +1429,31 @@
         </div>
         <div class="folha-relatorio" id="folha-impressao"></div>
       </section>
+
     </main>
   </div>
 
-  <script src="script.js?v=5"></script>
+  <script>
+    function sincronizarFotoInput(camInput, targetInputId, statusId) {
+      const target = document.getElementById(targetInputId);
+      if (target && camInput.files && camInput.files.length > 0) {
+        const dt = new DataTransfer();
+        dt.items.add(camInput.files[0]);
+        target.files = dt.files;
+      }
+      marcarFotoSelecionada(camInput, statusId);
+    }
+
+    function marcarFotoSelecionada(inputEl, statusId) {
+      const badge = document.getElementById(statusId);
+      if (!badge) return;
+      if (inputEl.files && inputEl.files.length > 0) {
+        badge.classList.add('visible');
+      } else {
+        badge.classList.remove('visible');
+      }
+    }
+  </script>
+  <script src="script.js?v=6"></script>
 </body>
 </html>
