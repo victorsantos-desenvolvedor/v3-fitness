@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>V3 Fitness | ERP Fitness Enterprise</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23073B3A'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='28' fill='%2300D2D3'%3EV3%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='24' fill='%23073B3A'/%3E%3Crect x='14' y='44' width='5' height='22' rx='2' fill='%23FFFFFF'/%3E%3Crect x='21' y='39' width='6' height='32' rx='2' fill='%23FFFFFF'/%3E%3Crect x='27' y='52' width='12' height='6' fill='%23FFFFFF'/%3E%3Cpolygon points='33,34 45,34 56,66 67,34 77,34 60,78 51,78' fill='%23FFFFFF'/%3E%3Cpath d='M67,37 H89 L79,51 C88,52 93,58 93,66 C93,75 85,81 74,81 C67,81 62,78 59,74 L65,67 C68,70 71,72 75,72 C80,72 83,69 83,65 C83,61 79,58 72,58 H68 L77,45 H67 Z' fill='%2300D2D3'/%3E%3Crect x='87' y='52' width='10' height='6' fill='%2300D2D3'/%3E%3Crect x='97' y='39' width='6' height='32' rx='2' fill='%2300D2D3'/%3E%3Crect x='105' y='44' width='5' height='22' rx='2' fill='%2300D2D3'/%3E%3Ctext x='60' y='103' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='15' letter-spacing='1' fill='%23FFFFFF'%3EV3 %3Ctspan fill='%2300D2D3'%3EFITNESS%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=9">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -13,9 +13,9 @@
     /* ================= BOTÃO DE MENU MOBILE & AJUSTES GERAIS ================= */
     .mobile-menu-btn {
       display: none;
-      background: #10b981;
-      color: #fff;
-      border: none;
+      background: linear-gradient(135deg, #073b3a 0%, #0d5c5a 100%);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.45);
       border-radius: 8px;
       padding: 8px 12px;
       font-size: 18px;
@@ -34,7 +34,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.6);
+      background: rgba(0, 0, 0, 0.65);
       z-index: 998;
       backdrop-filter: blur(2px);
     }
@@ -67,7 +67,233 @@
     }
 
     .btn-whatsapp:hover {
-      opacity: 0.9;
+      opacity: 0.92;
+    }
+
+    /* ================= TELA DE LOGIN COM PAPEL DE PAREDE & LOGO OFICIAL ================= */
+    .auth-wrapper {
+      background-color: #060b0b;
+      background-image:
+        linear-gradient(180deg, rgba(4, 12, 12, 0.24) 0%, rgba(4, 12, 12, 0.48) 100%),
+        url('login-bg.jpg'),
+        radial-gradient(circle at 20% 50%, rgba(0, 210, 211, 0.18) 0%, transparent 45%),
+        radial-gradient(circle at 50% 0%, #073b3a 0%, #060909 75%);
+      background-size: cover, cover, cover, cover;
+      background-position: center center, center center, center center, center center;
+      background-repeat: no-repeat;
+    }
+
+    .auth-logo-frame {
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 12px;
+      border-radius: 20px;
+      background: #073b3a;
+      border: 2px solid rgba(0, 210, 211, 0.45);
+      box-shadow: 0 12px 28px rgba(4, 24, 23, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 4px;
+    }
+
+    .auth-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 14px;
+      display: block;
+    }
+
+    .btn-google {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-google:hover {
+      background: #f8fafc;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(0, 210, 211, 0.25);
+    }
+
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 15px 0;
+      color: #94a3b8;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .auth-divider::before,
+    .auth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .remember-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .remember-row input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      min-width: 15px;
+      flex: none;
+      accent-color: #00d2d3;
+      cursor: pointer;
+    }
+
+    /* ================= AVALIAÇÃO FÍSICA (CASA + NUTRICIONISTA / PDF) ================= */
+    .mode-switch-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .mode-pill-btn {
+      background: #18191f;
+      border: 1px solid #3f3f46;
+      color: #a1a1aa;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-pill-btn.active {
+      background: rgba(0, 210, 211, 0.16);
+      border-color: #00d2d3;
+      color: #00d2d3;
+    }
+
+    .assessment-subgrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .assessment-field label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #a1a1aa;
+      margin-bottom: 4px;
+    }
+
+    .sync-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(0, 210, 211, 0.07);
+      border: 1px solid rgba(0, 210, 211, 0.25);
+      margin-bottom: 16px;
+      font-size: 12.5px;
+    }
+
+    .sync-tags-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sync-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .pdf-dropzone-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(0, 210, 211, 0.12);
+      border: 1px solid rgba(0, 210, 211, 0.45);
+      color: #00d2d3;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: center;
+    }
+
+    .pdf-dropzone-label:hover {
+      background: rgba(0, 210, 211, 0.22);
+    }
+
+    .ai-extract-summary {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      font-size: 12.5px;
+      line-height: 1.5;
+      display: none;
+    }
+
+    .ai-extract-summary.visible {
+      display: block;
+    }
+
+    .pdf-attachment-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 210, 211, 0.12);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.35);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .pdf-attachment-badge:hover {
+      background: rgba(0, 210, 211, 0.22);
     }
 
     /* ================= BOTÕES DUPLOS: CÂMERA + GALERIA ================= */
@@ -272,7 +498,12 @@
     }
 
     body.light-theme .auth-wrapper {
-      background: linear-gradient(135deg, #e2e8f0 0%, #f8fafc 100%) !important;
+      background-color: #e2e8f0 !important;
+      background-image:
+        linear-gradient(180deg, rgba(241, 245, 249, 0.72) 0%, rgba(226, 232, 240, 0.85) 100%),
+        url('login-bg.jpg') !important;
+      background-size: cover, cover !important;
+      background-position: center center, center center !important;
     }
 
     body.light-theme .auth-card,
@@ -285,6 +516,10 @@
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
     }
 
+    body.light-theme .remember-row {
+      color: #475569 !important;
+    }
+
     body.light-theme .v360-stage {
       background: radial-gradient(circle at center, rgba(16, 185, 129, 0.1) 0%, #e2e8f0 100%) !important;
       border-color: #cbd5e1 !important;
@@ -295,22 +530,31 @@
       border-color: #cbd5e1 !important;
     }
 
-    body.light-theme .cloud-storage-banner {
-      background: #ecfdf5 !important;
-      border-color: #a7f3d0 !important;
-      color: #065f46 !important;
+    body.light-theme .cloud-storage-banner,
+    body.light-theme .sync-status-bar {
+      background: #ecfeff !important;
+      border-color: #67e8f9 !important;
+      color: #073b3a !important;
     }
 
-    body.light-theme .btn-cam-trigger {
+    body.light-theme .btn-cam-trigger,
+    body.light-theme .pdf-dropzone-label {
       background: #073B3A !important;
       color: #00D2D3 !important;
       border-color: #073B3A !important;
     }
 
-    body.light-theme .btn-gal-trigger {
+    body.light-theme .btn-gal-trigger,
+    body.light-theme .mode-pill-btn {
       background: #ffffff !important;
       color: #1e293b !important;
       border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme .mode-pill-btn.active {
+      background: #ecfeff !important;
+      border-color: #0891b2 !important;
+      color: #073b3a !important;
     }
 
     body.light-theme .sidebar {
@@ -339,6 +583,7 @@
 
     body.light-theme .text-muted,
     body.light-theme .card-label,
+    body.light-theme .assessment-field label,
     body.light-theme small {
       color: #64748b !important;
     }
@@ -376,7 +621,7 @@
     }
 
     body.light-theme .menu-btn.active {
-      background-color: #10b981 !important;
+      background: linear-gradient(135deg, #073b3a 0%, #0d9488 100%) !important;
       color: #ffffff !important;
     }
 
@@ -531,7 +776,8 @@
 
       .cards-grid-2,
       .form-grid,
-      .photos-4-grid {
+      .photos-4-grid,
+      .assessment-subgrid {
         grid-template-columns: 1fr !important;
         gap: 12px !important;
       }
@@ -602,26 +848,48 @@
   <!-- ================= TELA DE LOGIN PRIVADA ================= -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="auth-topbar">
+        <span class="auth-security-pill">🔒 ACESSO RESTRITO</span>
         <button type="button" id="btn-tema-login" class="btn-outline theme-toggle-btn" style="padding:6px 12px; font-size:12px;" onclick="alternarTema()">☀️ Tema Claro</button>
       </div>
       <div class="auth-logo">
-        <div class="logo-icon">V3</div>
-        <h2>V3 Fitness</h2>
-        <p class="text-muted">Acesso Restrito • Treinadores e Alunos Autorizados</p>
+        <div class="auth-logo-frame">
+          <img id="auth-official-logo" src="logo-v3.png" alt="Logo Oficial V3 Fitness" class="auth-logo-img" onerror="aplicarLogoFallback(this)">
+        </div>
+        <h2>V3 <span>Fitness</span></h2>
+        <p class="text-muted">Treinadores e Alunos Autorizados</p>
       </div>
+
+      <!-- MÉTODO 1: ENTRAR COM CONTA GOOGLE -->
+      <button type="button" id="btn-google-login" class="btn-google" onclick="entrarComGoogle()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+        </svg>
+        Entrar com Conta Google
+      </button>
+
+      <div class="auth-divider">ou acesse com e-mail e senha</div>
+
+      <!-- MÉTODO 2: E-MAIL E SENHA -->
       <form id="form-login" onsubmit="fazerLogin(event)">
         <div class="input-group">
           <label>E-mail cadastrado</label>
-          <input type="email" id="login-email" placeholder="seu@email.com" required>
+          <input type="email" id="login-email" placeholder="seu@email.com" autocomplete="email" required>
         </div>
         <div class="input-group">
           <label>Senha</label>
-          <input type="password" id="login-senha" placeholder="••••••••" required>
+          <input type="password" id="login-senha" placeholder="••••••••" autocomplete="current-password" required>
         </div>
+        <label class="remember-row">
+          <input type="checkbox" id="login-lembrar">
+          <span>Manter sessão conectada neste dispositivo</span>
+        </label>
         <button type="submit" id="btn-login-submit" class="btn-emerald w-full">Entrar na Plataforma</button>
         <button type="button" class="btn-outline w-full" style="margin-top:8px;" onclick="recuperarSenha()">Esqueci minha senha</button>
-        <div id="auth-feedback" style="margin-top:12px; font-size:13px; text-align:center;"></div>
+        <div id="auth-feedback" class="auth-feedback-box"></div>
       </form>
     </div>
   </div>
@@ -635,7 +903,9 @@
         <div class="logo">
           <div class="logo-row" style="justify-content:space-between; width:100%;">
             <div style="display:flex; align-items:center; gap:10px;">
-              <div class="logo-icon-sm">V3</div>
+              <div class="logo-icon-sm">
+                <img id="sidebar-official-logo" src="logo-v3.png" alt="V3 Fitness" onerror="aplicarLogoFallback(this)">
+              </div>
               <div>
                 <h2>V3 <span>FITNESS</span></h2>
                 <small id="sidebar-role-badge">ERP FITNESS • PRO</small>
@@ -661,7 +931,7 @@
         <div class="xp-sidebar-box">
           <div class="xp-header">
             <span id="side-nivel">Nível 1</span>
-            <span id="side-xp" style="color:#10b981;">0 XP</span>
+            <span id="side-xp" style="color:#00d2d3;">0 XP</span>
           </div>
           <div class="progress-bar">
             <div id="side-xp-bar" class="progress-fill-emerald"></div>
@@ -705,7 +975,7 @@
           <button class="btn-outline" onclick="adicionarAgua(250)">💧 +250ml</button>
           <button class="btn-outline" onclick="adicionarAgua(500)">💧 +500ml</button>
           <div class="user-pill">
-            <img id="header-avatar" src="https://ui-avatars.com/api/?name=V3&background=10b981&color=fff" alt="Avatar">
+            <img id="header-avatar" src="https://ui-avatars.com/api/?name=V3&background=073B3A&color=00D2D3" alt="Avatar">
             <span id="header-nome-usuario">Atleta V3</span>
           </div>
         </div>
@@ -798,7 +1068,7 @@
       <section id="aba-perfil" class="aba">
         <div class="card form-card">
           <div class="avatar-upload-row">
-            <img id="perfil-preview-foto" src="https://ui-avatars.com/api/?name=V3&background=10b981&color=fff" class="avatar-lg">
+            <img id="perfil-preview-foto" src="https://ui-avatars.com/api/?name=V3&background=073B3A&color=00D2D3" class="avatar-lg">
             <div>
               <h3>Foto de Perfil do Atleta</h3>
               <p class="text-muted" style="margin-bottom:8px;">Tire uma selfie na hora ou escolha da galeria</p>
@@ -859,38 +1129,118 @@
         </div>
       </section>
 
-      <!-- ================= 3. AVALIAÇÃO FÍSICA & PDF ================= -->
+      <!-- ================= 3. AVALIAÇÃO FÍSICA & PDF (CASA + NUTRICIONISTA) ================= -->
       <section id="aba-avaliacao" class="aba">
-        <div class="card pdf-import-box">
-          <div>
-            <span class="badge-emerald">INTELIGÊNCIA DE DOCUMENTOS (PDF)</span>
-            <h3 style="margin-top:8px;">Importar Avaliação Física Pronta (.PDF)</h3>
-            <p class="text-muted">O sistema lê automaticamente o PDF e preenche peso, gordura e circunferências.</p>
-          </div>
-          <div class="pdf-upload-area">
-            <input type="file" accept="application/pdf" onchange="lerPdfAvaliacao(event)">
-            <span id="status-pdf" class="text-muted">Selecione um arquivo PDF...</span>
+        <!-- Barra de Sincronização Inteligente entre Abas -->
+        <div class="sync-status-bar">
+          <span>🔗 <strong>Sincronização Automática Ativa:</strong> Cada avaliação alimenta em tempo real:</span>
+          <div class="sync-tags-group">
+            <span class="sync-tag">📊 Dashboard</span>
+            <span class="sync-tag">🥗 Alimentação & Macros</span>
+            <span class="sync-tag">⚖️ Comparativos</span>
+            <span class="sync-tag">🤖 Assistente IA</span>
+            <span class="sync-tag">🖨️ Relatórios</span>
           </div>
         </div>
 
+        <!-- Importação Inteligente de PDF do Nutricionista -->
+        <div class="card pdf-import-box">
+          <div style="flex:1; min-width:260px;">
+            <span class="badge-emerald">INTELIGÊNCIA DE DOCUMENTOS (PDF NUTRICIONISTA)</span>
+            <h3 style="margin-top:8px;">Importar Avaliação Física Completa (.PDF)</h3>
+            <p class="text-muted" style="margin-top:4px;">
+              Anexe o PDF da avaliação feita com nutricionista (WebDiet, bioimpedância ou laudo clínico). A IA lê automaticamente todas as medidas, dobras cutâneas e composições, e ainda deixa o documento salvo no seu histórico.
+            </p>
+            <div id="ai-extract-summary" class="ai-extract-summary"></div>
+          </div>
+          <div class="pdf-upload-area">
+            <label class="pdf-dropzone-label">
+              📄 Selecionar PDF da Avaliação Física
+              <input type="file" id="pdf-input-avaliacao" accept="application/pdf" style="display:none;" onchange="lerPdfAvaliacao(event)">
+            </label>
+            <span id="status-pdf" class="text-muted" style="text-align:center;">Nenhum PDF selecionado ainda.</span>
+            <div id="pdf-anexo-status" style="text-align:center;"></div>
+          </div>
+        </div>
+
+        <!-- Formulário Duplo: Medição em Casa OU Avaliação Completa -->
         <div class="card form-card" style="margin-top: 20px;">
-          <h3>Dados Antropométricos & Fotos (+100 XP)</h3>
-          <div class="form-row">
-            <input type="date" id="e-data">
-            <input type="number" step="0.1" id="e-peso" placeholder="Peso (kg)">
-            <input type="number" step="0.1" id="e-bf" placeholder="% Gordura">
-            <input type="number" step="0.1" id="e-cintura" placeholder="Cintura (cm)">
-            <input type="number" step="0.1" id="e-quadril" placeholder="Quadril (cm)">
-            <input type="number" step="0.1" id="e-braco" placeholder="Braço (cm)">
+          <div class="card-header-flex">
+            <div>
+              <h3>Registrar Avaliação & Medidas (+100 XP)</h3>
+              <p class="text-muted" style="font-size:12.5px;">Nenhum campo é travado: preencha só o que você mediu em casa, importe o PDF ou complete tudo manualmente.</p>
+            </div>
+            <div class="mode-switch-bar" style="margin-bottom:0;">
+              <button type="button" id="btn-modo-casa" class="mode-pill-btn active" onclick="alternarModoAvaliacao('casa')">🏠 Medição em Casa (Fita Métrica)</button>
+              <button type="button" id="btn-modo-completo" class="mode-pill-btn" onclick="alternarModoAvaliacao('completo')">🩺 Avaliação Completa / Nutricionista</button>
+            </div>
+          </div>
+
+          <h4 class="section-title">1. Principais Medidas (Casa ou Consultório)</h4>
+          <div class="assessment-subgrid">
+            <div class="assessment-field"><label>Data da Avaliação</label><input type="date" id="e-data"></div>
+            <div class="assessment-field"><label>Peso Atual (kg)</label><input type="number" step="0.1" id="e-peso" placeholder="Ex: 82.5"></div>
+            <div class="assessment-field"><label>Altura (cm)</label><input type="number" step="0.1" id="e-altura" placeholder="Ex: 175"></div>
+            <div class="assessment-field"><label>% Gordura (Auto se vazio)</label><input type="number" step="0.1" id="e-bf" placeholder="Ex: 18.5"></div>
+            <div class="assessment-field"><label>Pescoço (cm) • P/ Cálculo Casa</label><input type="number" step="0.1" id="e-pescoco" placeholder="Ex: 39.0"></div>
+            <div class="assessment-field"><label>Cintura (cm)</label><input type="number" step="0.1" id="e-cintura" placeholder="Ex: 84.0"></div>
+            <div class="assessment-field"><label>Abdômen (cm)</label><input type="number" step="0.1" id="e-abdomen" placeholder="Ex: 88.0"></div>
+            <div class="assessment-field"><label>Quadril (cm)</label><input type="number" step="0.1" id="e-quadril" placeholder="Ex: 98.0"></div>
+            <div class="assessment-field"><label>Tórax / Peitoral (cm)</label><input type="number" step="0.1" id="e-torax" placeholder="Ex: 102.0"></div>
+            <div class="assessment-field"><label>Braço (cm)</label><input type="number" step="0.1" id="e-braco" placeholder="Ex: 37.5"></div>
+            <div class="assessment-field"><label>Coxa Medial (cm)</label><input type="number" step="0.1" id="e-coxa" placeholder="Ex: 58.0"></div>
+            <div class="assessment-field"><label>Panturrilha (cm)</label><input type="number" step="0.1" id="e-panturrilha" placeholder="Ex: 39.0"></div>
+          </div>
+
+          <!-- Bloco Avançado: Laudo do Nutricionista / Antropometria Clínica -->
+          <div id="bloco-avaliacao-profissional" style="display:none; margin-top:18px; padding-top:14px; border-top:1px solid #27272a;">
+            <h4 class="section-title">2. Composição Corporal & Índices Clínicos (Laudo Nutricionista)</h4>
+            <div class="assessment-subgrid">
+              <div class="assessment-field"><label>Massa Livre de Gordura (kg)</label><input type="number" step="0.1" id="e-massa-magra" placeholder="Ex: 73.5"></div>
+              <div class="assessment-field"><label>Massa de Gordura (kg)</label><input type="number" step="0.1" id="e-massa-gorda" placeholder="Ex: 25.3"></div>
+              <div class="assessment-field"><label>Massa Residual (kg)</label><input type="number" step="0.1" id="e-massa-residual" placeholder="Ex: 23.8"></div>
+              <div class="assessment-field"><label>IMC (kg/m²)</label><input type="number" step="0.1" id="e-imc" placeholder="Ex: 26.8"></div>
+              <div class="assessment-field"><label>Classificação IMC</label><input type="text" id="e-imc-class" placeholder="Ex: Adequado"></div>
+              <div class="assessment-field"><label>RCQ</label><input type="number" step="0.01" id="e-rcq" placeholder="Ex: 0.85"></div>
+              <div class="assessment-field"><label>Risco Metabólico (RCQ)</label><input type="text" id="e-rcq-risco" placeholder="Ex: Baixo / Moderado"></div>
+              <div class="assessment-field"><label>Circ. Musc. Braço - CMB (cm)</label><input type="number" step="0.1" id="e-cmb" placeholder="Ex: 29.1"></div>
+              <div class="assessment-field"><label>Classificação CMB</label><input type="text" id="e-cmb-class" placeholder="Ex: Adequado"></div>
+              <div class="assessment-field"><label>Densidade Corporal (g/mL)</label><input type="number" step="0.001" id="e-densidade" placeholder="Ex: 1.039"></div>
+              <div class="assessment-field"><label>Somatório de Dobras (mm)</label><input type="number" step="0.1" id="e-soma-dobras" placeholder="Ex: 145"></div>
+              <div class="assessment-field"><label>Classif. % de Gordura</label><input type="text" id="e-bf-class" placeholder="Ex: Adequado / Alta"></div>
+            </div>
+
+            <h4 class="section-title">3. Dobras Cutâneas (mm)</h4>
+            <div class="assessment-subgrid">
+              <div class="assessment-field"><label>Dobra Tricipital (mm)</label><input type="number" step="0.1" id="e-dobra-tricipital" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra Subescapular (mm)</label><input type="number" step="0.1" id="e-dobra-subescapular" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra Axilar Média (mm)</label><input type="number" step="0.1" id="e-dobra-axilar" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra Torácica (mm)</label><input type="number" step="0.1" id="e-dobra-toracica" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra Abdominal (mm)</label><input type="number" step="0.1" id="e-dobra-abdominal" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra Suprailíaca (mm)</label><input type="number" step="0.1" id="e-dobra-suprailiaca" placeholder="mm"></div>
+              <div class="assessment-field"><label>Dobra da Coxa (mm)</label><input type="number" step="0.1" id="e-dobra-coxa" placeholder="mm"></div>
+            </div>
+
+            <h4 class="section-title">4. Circunferências Bilaterais Detalhadas (cm)</h4>
+            <div class="assessment-subgrid">
+              <div class="assessment-field"><label>Ombro (cm)</label><input type="number" step="0.1" id="e-ombro" placeholder="cm"></div>
+              <div class="assessment-field"><label>Braço Esq. Relaxado (cm)</label><input type="number" step="0.1" id="e-braco-esq-rel" placeholder="cm"></div>
+              <div class="assessment-field"><label>Braço Dir. Relaxado (cm)</label><input type="number" step="0.1" id="e-braco-dir-rel" placeholder="cm"></div>
+              <div class="assessment-field"><label>Braço Esq. Contraído (cm)</label><input type="number" step="0.1" id="e-braco-esq-con" placeholder="cm"></div>
+              <div class="assessment-field"><label>Braço Dir. Contraído (cm)</label><input type="number" step="0.1" id="e-braco-dir-con" placeholder="cm"></div>
+              <div class="assessment-field"><label>Coxa Medial Esq. (cm)</label><input type="number" step="0.1" id="e-coxa-esq" placeholder="cm"></div>
+              <div class="assessment-field"><label>Coxa Medial Dir. (cm)</label><input type="number" step="0.1" id="e-coxa-dir" placeholder="cm"></div>
+              <div class="assessment-field"><label>Panturrilha Esq. (cm)</label><input type="number" step="0.1" id="e-panturrilha-esq" placeholder="cm"></div>
+              <div class="assessment-field"><label>Panturrilha Dir. (cm)</label><input type="number" step="0.1" id="e-panturrilha-dir" placeholder="cm"></div>
+            </div>
           </div>
 
           <h4 class="section-title">Registro Fotográfico (4 Ângulos)</h4>
           <div class="cloud-storage-banner">
-            <span>☁️ <strong>Armazenamento Inteligente:</strong> As 4 fotos são comprimidas automaticamente e organizadas em pastas por <em>Treinador / Aluno / Data</em> sem encher a memória do celular.</span>
+            <span>☁️ <strong>Armazenamento Inteligente:</strong> As 4 fotos são comprimidas automaticamente e sincronizadas com o <strong>Visualizador 360°</strong> e com os <strong>Comparativos Antes vs. Depois</strong>.</span>
           </div>
 
           <div class="photos-4-grid">
-            <!-- Ângulo 1: Frente -->
             <div class="photo-slot">
               <img id="prev-frente" style="display:none;">
               <span id="lbl-frente">📷 <strong>Frente</strong><br><small>Tire na hora ou escolha da galeria</small></span>
@@ -902,7 +1252,6 @@
               </div>
             </div>
 
-            <!-- Ângulo 2: Lado Direito -->
             <div class="photo-slot">
               <img id="prev-dir" style="display:none;">
               <span id="lbl-dir">📷 <strong>Lado Direito</strong><br><small>Tire na hora ou escolha da galeria</small></span>
@@ -914,7 +1263,6 @@
               </div>
             </div>
 
-            <!-- Ângulo 3: Lado Esquerdo -->
             <div class="photo-slot">
               <img id="prev-esq" style="display:none;">
               <span id="lbl-esq">📷 <strong>Lado Esquerdo</strong><br><small>Tire na hora ou escolha da galeria</small></span>
@@ -926,7 +1274,6 @@
               </div>
             </div>
 
-            <!-- Ângulo 4: Costas -->
             <div class="photo-slot">
               <img id="prev-costas" style="display:none;">
               <span id="lbl-costas">📷 <strong>Costas</strong><br><small>Tire na hora ou escolha da galeria</small></span>
@@ -939,31 +1286,47 @@
             </div>
           </div>
 
-          <button class="btn-emerald" style="margin-top:16px;" onclick="registrarAvaliacao()">💾 Salvar Avaliação Completa</button>
+          <button type="button" class="btn-emerald" style="margin-top:16px;" onclick="registrarAvaliacao()">💾 Salvar Avaliação & Sincronizar Plataforma</button>
         </div>
 
+        <!-- Calculadora Metabólica & Sugestão Automática de Macros -->
         <div class="card" style="margin-bottom: 20px;">
-          <h4>Calculadora Metabólica & Sugestão de Macros</h4>
-          <div class="cards-grid-3">
+          <div class="card-header-flex">
+            <div>
+              <h4>Calculadora Metabólica & Sugestão de Macros</h4>
+              <small class="text-muted">Calculado automaticamente com base na sua última avaliação, massa magra e objetivo</small>
+            </div>
+            <button type="button" class="btn-outline" onclick="aplicarMacrosSugeridosNoPerfil()">⚡ Aplicar Metas na Aba Alimentação</button>
+          </div>
+          <div class="cards-grid-4">
             <div class="mini-box"><span class="card-label">Taxa Metabólica Basal (TMB)</span><h3 id="calc-tmb">-- kcal</h3></div>
             <div class="mini-box"><span class="card-label">Gasto Calórico Diário</span><h3 id="calc-gasto">-- kcal</h3></div>
             <div class="mini-box"><span class="card-label">IMC & Classificação</span><h3 id="calc-imc-status">--</h3></div>
+            <div class="mini-box"><span class="card-label">Origem % Gordura</span><h3 id="calc-bf-origem" style="font-size:16px;">--</h3></div>
+          </div>
+          <div class="cards-grid-4" style="margin-top:12px;">
+            <div class="mini-box"><span class="card-label">Meta Calórica Sugerida</span><h3 id="calc-macro-kcal" style="color:#00d2d3;">-- kcal</h3></div>
+            <div class="mini-box"><span class="card-label">Proteína Diária Sugerida</span><h3 id="calc-macro-prot" style="color:#10b981;">-- g</h3></div>
+            <div class="mini-box"><span class="card-label">Carboidratos Sugeridos</span><h3 id="calc-macro-carb">-- g</h3></div>
+            <div class="mini-box"><span class="card-label">Gorduras Boas / Água</span><h3 id="calc-macro-gord" style="font-size:17px;">-- g / -- ml</h3></div>
           </div>
         </div>
 
         <div class="card">
-          <h4>Histórico de Avaliações</h4>
+          <h4>Histórico de Avaliações (Casa & Profissional)</h4>
           <table class="tabela">
             <thead>
               <tr>
                 <th>Data</th>
+                <th>Modo</th>
                 <th>Peso</th>
                 <th>% Gordura</th>
                 <th>Massa Magra</th>
                 <th>IMC</th>
-                <th>Cintura</th>
-                <th>RCQ</th>
+                <th>Cintura / RCQ</th>
                 <th>Fotos</th>
+                <th>Documento PDF</th>
+                <th>Ação</th>
               </tr>
             </thead>
             <tbody id="historico-avaliacoes"></tbody>
@@ -1151,6 +1514,10 @@
 
       <!-- ================= 7. ALIMENTAÇÃO ================= -->
       <section id="aba-alimentacao" class="aba">
+        <div id="nutri-sync-banner" class="sync-status-bar">
+          <span>🥗 <strong>Metas Nutricionais Sincronizadas:</strong> Acompanhe suas calorias, proteínas e hidratação com base na sua avaliação física.</span>
+        </div>
+
         <div class="cards-grid-4">
           <div class="card">
             <span class="card-label">Calorias Hoje</span>
@@ -1408,7 +1775,7 @@
             <span class="badge-emerald">DIAGNÓSTICO AUTOMÁTICO</span>
             <h3 style="margin:10px 0;">Análise Inteligente de Performance</h3>
             <div id="ia-relatorio-automatico" class="text-muted" style="line-height:1.7;"></div>
-            <button class="btn-emerald" style="margin-top:14px;" onclick="gerarAnaliseIA()">🔄 Atualizar Diagnóstico</button>
+            <button class="btn-emerald" style="margin-top:14px;" onclick="executarDiagnosticoIA()">🔄 Atualizar Diagnóstico com IA</button>
           </div>
           <div class="card">
             <h3>Consultor Rápido V3</h3>
@@ -1438,7 +1805,7 @@
           </div>
           <div class="card">
             <span class="card-label">Alunos Ativos</span>
-            <h3 id="gestao-total-alunos" class="card-valor" style="color:#10b981;">0</h3>
+            <h3 id="gestao-total-alunos" class="card-valor" style="color:#00d2d3;">0</h3>
           </div>
         </div>
 
@@ -1451,11 +1818,11 @@
             <a href="https://supabase.com/dashboard/project/ttnlrezqwaebooltxlnl/auth/users" target="_blank" class="btn-emerald" style="text-decoration:none; text-align:center;">+ Criar Login no Supabase</a>
           </div>
           <p class="text-muted" style="margin-bottom:12px; font-size:13px;">
-            Crie o e-mail e senha no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule o usuário abaixo com o nível de acesso desejado.
+            Crie o e-mail e senha no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule o usuário abaixo com o nível de acesso desejado (também funciona para contas Google autorizadas).
           </p>
           <div class="form-row">
             <input type="text" id="novo-aluno-nome" placeholder="Nome Completo">
-            <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase">
+            <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase ou Google">
             <select id="novo-aluno-role" style="max-width:190px;">
               <option value="student">🏃 Aluno</option>
               <option value="trainer">🏋️ Treinador</option>
@@ -1500,6 +1867,27 @@
   </div>
 
   <script>
+    const V3_LOGO_FALLBACK_SVG = "data:image/svg+xml," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+        <rect width="240" height="240" rx="36" fill="#073B3A"/>
+        <rect x="26" y="88" width="9" height="44" rx="3" fill="#FFFFFF"/>
+        <rect x="39" y="78" width="11" height="64" rx="3" fill="#FFFFFF"/>
+        <rect x="50" y="104" width="24" height="12" fill="#FFFFFF"/>
+        <polygon points="62,68 86,68 110,134 134,68 156,68 120,156 100,156" fill="#FFFFFF"/>
+        <path d="M134,74 H178 L158,102 C176,104 186,116 186,132 C186,150 170,162 148,162 C134,162 124,156 118,148 L130,134 C136,140 142,144 150,144 C160,144 166,138 166,130 C166,122 158,116 144,116 H136 L154,90 H134 Z" fill="#00D2D3"/>
+        <rect x="174" y="104" width="20" height="12" fill="#00D2D3"/>
+        <rect x="194" y="78" width="11" height="64" rx="3" fill="#00D2D3"/>
+        <rect x="209" y="88" width="9" height="44" rx="3" fill="#00D2D3"/>
+        <text x="120" y="204" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="27" letter-spacing="1.5" fill="#FFFFFF">V3 <tspan fill="#00D2D3">FITNESS</tspan></text>
+      </svg>`
+    );
+
+    function aplicarLogoFallback(imgEl) {
+      if (!imgEl || imgEl.dataset.fallbackApplied === 'true') return;
+      imgEl.dataset.fallbackApplied = 'true';
+      imgEl.src = V3_LOGO_FALLBACK_SVG;
+    }
+
     function sincronizarFotoInput(camInput, targetInputId, statusId) {
       const target = document.getElementById(targetInputId);
       if (target && camInput.files && camInput.files.length > 0) {
@@ -1520,6 +1908,6 @@
       }
     }
   </script>
-  <script src="script.js?v=7"></script>
+  <script src="script.js?v=9"></script>
 </body>
 </html>
