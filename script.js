@@ -2445,4 +2445,278 @@ function renderizarCalendario() {
 
   const el = document.getElementById('lista-calendario');
   if (!el) return;
-  const filtroStatus = document.getElementById('cal-filtro-
+  const filtroStatus = document.getElementById('cal-filtro-status')?.value || 'TODOS';
+  const filtroTipo = document.getElementById('cal-filtro-tipo')?.value || 'TODOS';
+  const hojeStr = new Date().toISOString().split('T')[0];
+
+  const filtrados = todos
+    .map((ev, i) => ({ ev, i }))
+    .filter(({ ev }) => {
+      if (filtroStatus === 'PENDENTES' && ev.concluido) return false;
+      if (filtroStatus === 'CONCLUIDOS' && !ev.concluido) return false;
+      if (filtroTipo !== 'TODOS' && ev.tipo !== filtroTipo) return false;
+      return true;
+    });
+
+  el.innerHTML = filtrados.length
+    ? filtrados.map(({ ev, i }) => {
+        const atrasado = !ev.concluido && ev.data < hojeStr;
+        const dataFormatada = ev.hora ? `${ev.data} • ${ev.hora}` : ev.data;
+        const statusTxt = ev.concluido
+          ? '✅ Concluído'
+          : atrasado
+            ? '⚠️ Atrasado'
+            : '⏳ Planejado';
+        return `
+          <tr>
+            <td>${dataFormatada}</td>
+            <td>${ev.tipo}</td>
+            <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">
+              <strong>${ev.titulo}</strong> ${ev.local ? `<small class="text-muted">(${ev.local})</small>` : ''}
+              ${ev.obs ? `<div class="text-muted" style="font-size:12px;">${ev.obs}</div>` : ''}
+            </td>
+            <td>${statusTxt}</td>
+            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-outline" onclick="alternarEventoCalendario(${i})">${ev.concluido ? 'Reabrir' : 'Concluir'}</button>
+              <button class="btn-danger-sm" onclick="excluirEventoCalendario(${i})">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('')
+    : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma atividade agendada para este filtro.</td></tr>';
+}
+
+// ================= GAMIFICAÇÃO, RELATÓRIO & PERFIL =================
+function renderizarGamificacao() {
+  const nivel = Math.floor(db.xp / 200) + 1;
+  document.getElementById('side-nivel').textContent = `Nível ${nivel}`;
+  document.getElementById('side-xp').textContent = `${db.xp} XP`;
+  document.getElementById('side-xp-bar').style.width = `${((db.xp % 200) / 200) * 100}%`;
+
+  const conquistas = [
+    { nome: 'Primeiro Treino', desc: 'Registrou sua primeira sessão', ok: db.historicoTreinos.length >= 1 },
+    { nome: 'Corredor Ativo', desc: 'Completou 1 corrida', ok: db.corridas.length >= 1 },
+    { nome: 'Evolução Visual', desc: 'Publicou foto na galeria', ok: db.galeria.length >= 1 },
+    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: db.aguaHoje >= (Number(db.perfil.metaAgua) || 2500) },
+    { nome: 'Avaliação em Dia', desc: '2+ avaliações registradas', ok: db.avaliacoes.length >= 2 },
+    { nome: 'Atleta Elite V3', desc: 'Alcançou 500 XP', ok: db.xp >= 500 }
+  ];
+
+  document.getElementById('g-nivel').textContent = `Nível ${nivel}`;
+  document.getElementById('g-xp').textContent = `${db.xp} XP`;
+  document.getElementById('g-medalhas-qtd').textContent = `${conquistas.filter(c => c.ok).length} / 6`;
+  document.getElementById('grid-conquistas').innerHTML = conquistas.map(c => `
+    <div class="card medalha-card ${c.ok ? 'desbloqueada' : ''}">
+      <span class="badge-emerald">${c.ok ? '🏆 CONQUISTADA' : '🔒 BLOQUEADA'}</span>
+      <h3 style="margin-top:8px;">${c.nome}</h3><p class="text-muted">${c.desc}</p>
+    </div>
+  `).join('');
+}
+
+function renderizarRelatorio() {
+  const el = document.getElementById('folha-impressao');
+  if (!el) return;
+  const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+  const mMagra = u
+    ? (u.massaMagra ? u.massaMagra.toFixed(1) + ' kg' : (u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--'))
+    : '--';
+  el.innerHTML = `
+    <h2>V3 FITNESS — RELATÓRIO OFICIAL DE ACOMPANHAMENTO</h2>
+    <p><strong>Atleta:</strong> ${db.perfil.nome} | <strong>Altura:</strong> ${db.perfil.altura ? db.perfil.altura + ' cm' : '--'} | <strong>Objetivo:</strong> ${db.perfil.objetivos || '-'}</p>
+    <table><tr><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>Cintura</th><th>XP Acumulado</th></tr>
+    <tr>
+      <td>${u ? u.peso.toFixed(1) + ' kg' : '--'}</td>
+      <td>${u && u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
+      <td>${mMagra}</td>
+      <td>${u && u.cintura ? u.cintura + ' cm' : '--'}</td>
+      <td>${db.xp} XP</td>
+    </tr></table>
+  `;
+}
+
+function carregarFormularioPerfil() {
+  const p = db.perfil;
+  document.getElementById('p-nome').value = p.nome || '';
+  document.getElementById('p-sexo').value = p.sexo || 'masculino';
+  document.getElementById('p-idade').value = p.idade || '';
+  document.getElementById('p-telefone').value = p.telefone || '';
+  document.getElementById('p-altura').value = p.altura || '';
+  document.getElementById('p-meta-peso').value = p.metaPeso || '';
+  document.getElementById('p-meta-agua').value = p.metaAgua || 2500;
+  document.getElementById('p-meta-prot').value = p.metaProt || 150;
+  document.getElementById('p-meta-cal').value = p.metaCal || 2200;
+  document.getElementById('p-evento-nome').value = p.eventoNome || 'Meu Objetivo';
+  document.getElementById('p-evento-data').value = p.eventoData || '2026-12-31';
+  document.getElementById('p-objetivos').value = p.objetivos || '';
+  document.getElementById('p-lesoes').value = p.lesoes || '';
+  document.getElementById('p-restricoes').value = p.restricoes || '';
+  document.getElementById('p-rotina').value = p.rotina || '';
+}
+
+async function salvarPerfil() {
+  db.perfil = {
+    ...db.perfil,
+    nome: document.getElementById('p-nome').value || 'Atleta V3',
+    sexo: document.getElementById('p-sexo').value,
+    idade: document.getElementById('p-idade').value ? Number(document.getElementById('p-idade').value) : '',
+    telefone: document.getElementById('p-telefone').value,
+    altura: document.getElementById('p-altura').value ? Number(document.getElementById('p-altura').value) : '',
+    metaPeso: document.getElementById('p-meta-peso').value ? Number(document.getElementById('p-meta-peso').value) : '',
+    metaAgua: Number(document.getElementById('p-meta-agua').value) || 2500,
+    metaProt: Number(document.getElementById('p-meta-prot').value) || 150,
+    metaCal: Number(document.getElementById('p-meta-cal').value) || 2200,
+    eventoNome: document.getElementById('p-evento-nome').value || 'Meu Objetivo',
+    eventoData: document.getElementById('p-evento-data').value || '2026-12-31',
+    objetivos: document.getElementById('p-objetivos').value,
+    lesoes: document.getElementById('p-lesoes').value,
+    restricoes: document.getElementById('p-restricoes').value,
+    rotina: document.getElementById('p-rotina').value
+  };
+  if (activeStudentId && supabaseClient) {
+    await supabaseClient.from('profiles').update({ full_name: db.perfil.nome }).eq('id', activeStudentId);
+  }
+  salvarDB();
+  atualizarTudo();
+  alert('Perfil salvo na nuvem com sucesso!');
+}
+
+function exportarBackup() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `v3-fitness-backup-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.json`;
+  a.click();
+}
+
+function importarBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed.perfil || !Array.isArray(parsed.avaliacoes)) return alert('Arquivo de backup inválido.');
+      db = parsed;
+      salvarDB();
+      carregarFormularioPerfil();
+      atualizarTudo();
+      alert('Backup restaurado e sincronizado com o Supabase!');
+    } catch (err) {
+      alert('Erro ao ler arquivo JSON: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ================= ATUALIZAÇÃO GERAL & GRÁFICOS =================
+function atualizarTudo() {
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+  const ant = temAv && db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
+  const altM = db.perfil.altura ? Number(db.perfil.altura) / 100 : 0;
+
+  const avatarUrl = db.perfil.foto || `https://ui-avatars.com/api/?name=${encodeURIComponent(db.perfil.nome)}&background=073B3A&color=00D2D3`;
+  document.getElementById('header-avatar').src = avatarUrl;
+  document.getElementById('perfil-preview-foto').src = avatarUrl;
+  document.getElementById('header-nome-usuario').textContent = db.perfil.nome;
+
+  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Meu Objetivo';
+  document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
+  const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
+  document.getElementById('dash-dias-restantes').textContent = dias;
+  document.getElementById('d-meta-peso').textContent = db.perfil.metaPeso ? `${Number(db.perfil.metaPeso).toFixed(1)} kg` : '-- kg';
+
+  let mGorda = 0;
+  let mMagra = 0;
+
+  if (temAv) {
+    mGorda = u.massaGorda || (u.bf ? u.peso * (u.bf / 100) : 0);
+    mMagra = u.massaMagra || (u.bf ? u.peso - mGorda : 0);
+    const altEf = u.altura ? Number(u.altura) / 100 : altM;
+    const imc = altEf > 0 ? u.peso / (altEf * altEf) : 0;
+    const rcq = u.cintura && u.quadril ? (u.cintura / u.quadril) : 0;
+
+    document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
+    const diffPeso = u.peso - ant.peso;
+    document.getElementById('d-diff-peso').textContent = diffPeso !== 0 ? `${diffPeso > 0 ? '+' : ''}${diffPeso.toFixed(1)} kg vs anterior` : 'Base inicial';
+    document.getElementById('d-bf').textContent = u.bf ? `${u.bf.toFixed(1)} %` : '-- %';
+    document.getElementById('d-magra').textContent = mMagra ? `${mMagra.toFixed(1)} kg` : '-- kg';
+    document.getElementById('d-gorda').textContent = mGorda ? `${mGorda.toFixed(1)} kg` : '-- kg';
+    document.getElementById('d-imc').textContent = imc > 0 ? imc.toFixed(1) : '--';
+    document.getElementById('d-cintura').textContent = u.cintura ? `${u.cintura} cm` : '-- cm';
+    document.getElementById('d-rcq').textContent = rcq > 0 ? rcq.toFixed(2) : '--';
+  } else {
+    document.getElementById('d-peso').textContent = '-- kg';
+    document.getElementById('d-diff-peso').textContent = 'Sem avaliação registrada';
+    document.getElementById('d-bf').textContent = '-- %';
+    document.getElementById('d-magra').textContent = '-- kg';
+    document.getElementById('d-gorda').textContent = '-- kg';
+    document.getElementById('d-imc').textContent = '--';
+    document.getElementById('d-cintura').textContent = '-- cm';
+    document.getElementById('d-rcq').textContent = '--';
+  }
+
+  document.getElementById('d-treinos').textContent = db.historicoTreinos.length;
+  document.getElementById('d-km').textContent = `${db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1)} km`;
+  document.getElementById('d-agua').textContent = `${db.aguaHoje} ml`;
+  document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} g`;
+
+  const isLight = document.body.classList.contains('light-theme');
+  const tickColor = isLight ? '#475569' : '#a1a1aa';
+  const legendColor = isLight ? '#1e293b' : '#e4e4e7';
+  const fatSliceColor = isLight ? '#cbd5e1' : '#27272a';
+
+  const ctxPeso = document.getElementById('graficoPeso');
+  if (ctxPeso) {
+    if (chartPeso) chartPeso.destroy();
+    chartPeso = new Chart(ctxPeso, {
+      type: 'line',
+      data: {
+        labels: db.avaliacoes.map(a => a.data),
+        datasets: [{
+          label: 'Peso (kg)',
+          data: db.avaliacoes.map(a => a.peso),
+          borderColor: '#00d2d3',
+          backgroundColor: 'rgba(0,210,211,0.15)',
+          fill: true,
+          tension: 0.35
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
+    });
+  }
+
+  const ctxComp = document.getElementById('graficoComposicao');
+  if (ctxComp) {
+    if (chartComp) chartComp.destroy();
+    chartComp = new Chart(ctxComp, {
+      type: 'doughnut',
+      data: {
+        labels: ['Massa Magra (kg)', 'Massa Gorda (kg)'],
+        datasets: [{
+          data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))],
+          backgroundColor: ['#10b981', fatSliceColor],
+          borderWidth: 0
+        }]
+      },
+      options: { plugins: { legend: { labels: { color: legendColor } } } }
+    });
+  }
+
+  renderizarAvaliacoes();
+  renderizarTreinos();
+  renderizarCorridas();
+  renderizarAlimentacao();
+  renderizarGaleria();
+  renderizarAnalitico();
+  renderizarCalendario();
+  renderizarGamificacao();
+  gerarAnaliseIA();
+  renderizarAlunos();
+  renderizarRelatorio();
+}
+
+verificarSessao();
