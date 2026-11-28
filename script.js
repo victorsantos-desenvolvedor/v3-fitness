@@ -72,7 +72,6 @@ function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
   const avaliacoesIniciais = (pesoInicial && Number(pesoInicial) > 0)
     ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInicial), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
     : [];
-
   return {
     xp: 0,
     perfil: {
@@ -128,12 +127,28 @@ let carregandoDiagnosticoIA = false;
 let carregandoChatIA = false;
 let chatHistoricoIA = [];
 
-function limparCachesLocais() {
+function limparCachesLocais(studentIdEspecifico = null) {
+  if (studentIdEspecifico) {
+    localStorage.removeItem('v3_cache_' + studentIdEspecifico);
+    return;
+  }
   Object.keys(localStorage).forEach((chave) => {
     if (chave.startsWith('v3_cache_') || chave === 'v3_enterprise_db') {
       localStorage.removeItem(chave);
     }
   });
+}
+
+function isPerfilAdmin() {
+  return currentProfile && currentProfile.role === 'admin';
+}
+
+function isPerfilTreinador() {
+  return currentProfile && currentProfile.role === 'trainer';
+}
+
+function isPerfilGestor() {
+  return isPerfilAdmin() || isPerfilTreinador();
 }
 
 function mostrarFeedbackAuth(msg, isError = true) {
@@ -154,7 +169,7 @@ function mostrarFeedbackAuth(msg, isError = true) {
   el.textContent = msg;
 }
 
-// ================= AUTENTICAÇÃO SUPABASE =================
+// ================= AUTENTICAÇÃO SUPABASE (3 NÍVEIS: ADMIN, TRAINER, STUDENT) =================
 async function verificarSessao() {
   try {
     aplicarTemaSalvo();
@@ -192,14 +207,18 @@ async function verificarSessao() {
       return;
     }
 
-    currentProfile = profile;
+    currentProfile = {
+      ...profile,
+      role: ['admin', 'trainer', 'student'].includes(profile.role) ? profile.role : 'student'
+    };
+
     const authScreen = document.getElementById('auth-screen');
     const appScreen = document.getElementById('app-screen');
     if (authScreen) authScreen.style.display = 'none';
     if (appScreen) appScreen.style.display = 'flex';
 
-    const isGestor = currentProfile.role === 'admin' || currentProfile.role === 'trainer';
-    abaVisaoDiagnosticoIA = isGestor ? 'treinador' : 'aluno';
+    const gestor = isPerfilGestor();
+    abaVisaoDiagnosticoIA = gestor ? 'treinador' : 'aluno';
 
     const badge = document.getElementById('sidebar-role-badge');
     if (badge) {
@@ -212,8 +231,8 @@ async function verificarSessao() {
 
     const switcherBox = document.getElementById('student-switcher-box');
     const menuAlunos = document.getElementById('menu-btn-alunos');
-    if (switcherBox) switcherBox.style.display = isGestor ? 'block' : 'none';
-    if (menuAlunos) menuAlunos.style.display = isGestor ? 'block' : 'none';
+    if (switcherBox) switcherBox.style.display = gestor ? 'block' : 'none';
+    if (menuAlunos) menuAlunos.style.display = gestor ? 'block' : 'none';
 
     await carregarListaAlunosSupabase();
   } catch (err) {
@@ -246,7 +265,6 @@ async function fazerLogin(e) {
     }
     limparCachesLocais();
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-
     if (error) {
       mostrarFeedbackAuth(
         error.message === 'Invalid login credentials'
@@ -255,12 +273,10 @@ async function fazerLogin(e) {
       );
       return;
     }
-
     if (!data || !data.session) {
       mostrarFeedbackAuth('Login sem sessão ativa. Verifique se o usuário está confirmado no Supabase.');
       return;
     }
-
     await verificarSessao();
   } catch (err) {
     mostrarFeedbackAuth('Falha na autenticação: ' + (err && err.message ? err.message : err));
@@ -289,6 +305,7 @@ async function sairConta() {
   if (supabaseClient) await supabaseClient.auth.signOut();
   currentUser = null;
   currentProfile = null;
+  listaPerfisAutorizados = [];
   activeStudentId = null;
   chatHistoricoIA = [];
   db = criarAlunoBase('', '');
@@ -296,44 +313,44 @@ async function sairConta() {
   document.getElementById('app-screen').style.display = 'none';
 }
 
-// ================= PERSISTÊNCIA NUVEM (SUPABASE) =================
+// ================= PERSISTÊNCIA NUVEM ISOLADA POR ALUNO (SUPABASE) =================
 function salvarDB() {
   if (!activeStudentId) return;
+  const targetId = activeStudentId;
   try {
-    localStorage.setItem('v3_cache_' + activeStudentId, JSON.stringify(db));
+    localStorage.setItem('v3_cache_' + targetId, JSON.stringify(db));
   } catch (e) {}
   clearTimeout(syncTimeout);
-  syncTimeout = setTimeout(() => sincronizarEstadoSupabase(), 500);
+  syncTimeout = setTimeout(() => sincronizarEstadoSupabase(targetId), 500);
 }
 
-async function sincronizarEstadoSupabase() {
-  if (!activeStudentId || !supabaseClient) return;
+async function sincronizarEstadoSupabase(targetStudentId = activeStudentId, customDb = null) {
+  if (!targetStudentId || !supabaseClient) return;
+  const estadoParaSalvar = customDb || JSON.parse(JSON.stringify(db));
 
   const workoutPayload = {
-    treinos: db.treinos,
-    historicoTreinos: db.historicoTreinos,
-    corridas: db.corridas,
-    calendario: db.calendario,
-    xp: db.xp,
-    perfil: db.perfil,
-    avaliacoes: db.avaliacoes,
-    diagnosticoIA: db.diagnosticoIA || null
+    treinos: estadoParaSalvar.treinos || [],
+    historicoTreinos: estadoParaSalvar.historicoTreinos || [],
+    corridas: estadoParaSalvar.corridas || [],
+    calendario: estadoParaSalvar.calendario || [],
+    xp: estadoParaSalvar.xp || 0,
+    perfil: estadoParaSalvar.perfil,
+    avaliacoes: estadoParaSalvar.avaliacoes || [],
+    diagnosticoIA: estadoParaSalvar.diagnosticoIA || null
   };
 
   const dietPayload = {
-    refeicoes: db.refeicoes,
-    aguaHoje: db.aguaHoje,
-    galeria: db.galeria
+    refeicoes: estadoParaSalvar.refeicoes || [],
+    aguaHoje: estadoParaSalvar.aguaHoje || 0,
+    galeria: estadoParaSalvar.galeria || []
   };
 
-  const trainerId = currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'trainer')
-    ? currentProfile.id
-    : null;
+  const trainerId = isPerfilGestor() ? currentProfile.id : null;
 
   const { data: existingW } = await supabaseClient
     .from('workouts')
     .select('id')
-    .eq('student_id', activeStudentId)
+    .eq('student_id', targetStudentId)
     .eq('title', 'V3_STATE_WORKOUTS')
     .maybeSingle();
 
@@ -344,7 +361,7 @@ async function sincronizarEstadoSupabase() {
       .eq('id', existingW.id);
   } else {
     await supabaseClient.from('workouts').insert({
-      student_id: activeStudentId,
+      student_id: targetStudentId,
       trainer_id: trainerId,
       title: 'V3_STATE_WORKOUTS',
       exercises: workoutPayload
@@ -354,7 +371,7 @@ async function sincronizarEstadoSupabase() {
   const { data: existingD } = await supabaseClient
     .from('diets')
     .select('id')
-    .eq('student_id', activeStudentId)
+    .eq('student_id', targetStudentId)
     .eq('title', 'V3_STATE_DIETS')
     .maybeSingle();
 
@@ -363,24 +380,32 @@ async function sincronizarEstadoSupabase() {
       .from('diets')
       .update({
         meals: dietPayload,
-        calories_target: Number(db.perfil.metaCal) || 2200,
+        calories_target: Number(estadoParaSalvar.perfil.metaCal) || 2200,
         updated_at: new Date().toISOString()
       })
       .eq('id', existingD.id);
   } else {
     await supabaseClient.from('diets').insert({
-      student_id: activeStudentId,
+      student_id: targetStudentId,
       trainer_id: trainerId,
       title: 'V3_STATE_DIETS',
       meals: dietPayload,
-      calories_target: Number(db.perfil.metaCal) || 2200
+      calories_target: Number(estadoParaSalvar.perfil.metaCal) || 2200
     });
   }
 }
 
 async function carregarDadosAlunoSupabase(studentId) {
+  if (!studentId) return;
+  if (!isPerfilGestor() && currentProfile && studentId !== currentProfile.id) {
+    studentId = currentProfile.id;
+  }
+
+  clearTimeout(syncTimeout);
   activeStudentId = studentId;
   chatHistoricoIA = [];
+  fotosTempAvaliacao = {};
+
   const perfilMeta = listaPerfisAutorizados.find(p => p.id === studentId) || currentProfile;
   const nomePadrao = perfilMeta.full_name || perfilMeta.email.split('@')[0];
 
@@ -421,29 +446,35 @@ async function carregarDadosAlunoSupabase(studentId) {
     };
   } else {
     db = criarAlunoBase(nomePadrao, perfilMeta.email);
-    await sincronizarEstadoSupabase();
+    await sincronizarEstadoSupabase(studentId, db);
   }
 
   carregarFormularioPerfil();
   atualizarTudo();
 }
 
-// ================= GESTÃO DE ALUNOS (EXCLUSIVO ADMIN / TREINADOR) =================
+// ================= GESTÃO DE ALUNOS E PERMISSÕES (ADMIN / TREINADOR / ALUNO) =================
 async function carregarListaAlunosSupabase() {
-  const isGestor = currentProfile.role === 'admin' || currentProfile.role === 'trainer';
-  if (!isGestor) {
+  if (!isPerfilGestor()) {
     listaPerfisAutorizados = [currentProfile];
     activeStudentId = currentProfile.id;
     await carregarDadosAlunoSupabase(activeStudentId);
     return;
   }
 
-  const { data: profiles } = await supabaseClient
+  let query = supabaseClient
     .from('profiles')
     .select('*')
     .order('created_at', { ascending: true });
 
-  listaPerfisAutorizados = profiles || [currentProfile];
+  // Treinador visualiza a própria conta e os seus alunos vinculados
+  if (isPerfilTreinador()) {
+    query = query.or(`id.eq.${currentProfile.id},trainer_id.eq.${currentProfile.id}`);
+  }
+
+  const { data: profiles } = await query;
+  listaPerfisAutorizados = (profiles && profiles.length > 0) ? profiles : [currentProfile];
+
   const sel = document.getElementById('active-student-select');
   if (sel) {
     sel.innerHTML = listaPerfisAutorizados
@@ -460,14 +491,17 @@ async function carregarListaAlunosSupabase() {
 }
 
 async function trocarAlunoAtivo(studentId) {
+  if (!isPerfilGestor() && currentProfile && studentId !== currentProfile.id) return;
   fecharMenuMobile();
   pararAutoGiro360();
+  clearTimeout(syncTimeout);
   const sel = document.getElementById('active-student-select');
   if (sel) sel.value = studentId;
   await carregarDadosAlunoSupabase(studentId);
 }
 
 async function cadastrarNovoAluno() {
+  if (!isPerfilGestor()) return alert('Apenas administradores ou treinadores podem vincular alunos.');
   const nome = document.getElementById('novo-aluno-nome').value.trim();
   const email = document.getElementById('novo-aluno-email').value.trim().toLowerCase();
   const pesoInput = document.getElementById('novo-aluno-peso').value.trim();
@@ -490,6 +524,10 @@ async function cadastrarNovoAluno() {
     );
   }
 
+  if (perfilExistente.role === 'admin' && !isPerfilAdmin()) {
+    return alert('Você não tem permissão para vincular ou alterar uma conta de Administrador.');
+  }
+
   const nomeFinal = nome || perfilExistente.full_name || email.split('@')[0];
   await supabaseClient
     .from('profiles')
@@ -509,7 +547,7 @@ async function cadastrarNovoAluno() {
     ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
     : [];
 
-  await sincronizarEstadoSupabase();
+  await sincronizarEstadoSupabase(perfilExistente.id, db);
   carregarFormularioPerfil();
   atualizarTudo();
 
@@ -517,26 +555,54 @@ async function cadastrarNovoAluno() {
   document.getElementById('novo-aluno-email').value = '';
   document.getElementById('novo-aluno-peso').value = '';
   document.getElementById('novo-aluno-meta').value = '';
-
   alert(`Aluno ${nomeFinal} vinculado com sucesso e com painel individual pronto!`);
 }
 
 async function zerarDadosAluno(studentId, nomeAluno) {
-  if (!confirm(`Tem certeza que deseja zerar todas as avaliações, fotos, treinos, corridas e refeições de "${nomeAluno}"?`)) return;
+  if (!isPerfilGestor()) return alert('Apenas administradores ou treinadores podem zerar dados de alunos.');
   const alvo = listaPerfisAutorizados.find(p => p.id === studentId);
-  const baseZerada = criarAlunoBase(alvo?.full_name || nomeAluno, alvo?.email || '');
-  localStorage.removeItem('v3_cache_' + studentId);
+  if (!alvo) return alert('Aluno não encontrado na sua lista autorizada.');
+  if (alvo.role === 'admin' && !isPerfilAdmin()) {
+    return alert('Treinadores não podem zerar dados do Administrador.');
+  }
+
+  if (!confirm(`Tem certeza que deseja zerar todas as avaliações, fotos, treinos, corridas, agenda e refeições de "${nomeAluno}"? Os demais alunos permanecerão intactos.`)) {
+    return;
+  }
+
+  clearTimeout(syncTimeout);
+  limparCachesLocais(studentId);
+
+  const baseZerada = criarAlunoBase(alvo.full_name || nomeAluno, alvo.email || '');
   await supabaseClient.from('assessments').delete().eq('student_id', studentId);
-  const anteriorId = activeStudentId;
-  activeStudentId = studentId;
-  db = baseZerada;
-  await sincronizarEstadoSupabase();
-  await trocarAlunoAtivo(anteriorId);
-  alert(`Todos os dados de "${nomeAluno}" foram zerados.`);
+  await sincronizarEstadoSupabase(studentId, baseZerada);
+
+  if (activeStudentId === studentId) {
+    db = baseZerada;
+    chatHistoricoIA = [];
+    fotosTempAvaliacao = {};
+    carregarFormularioPerfil();
+    atualizarTudo();
+  }
+
+  alert(`Todos os dados de "${nomeAluno}" foram zerados com isolamento total.`);
+}
+
+async function alterarNivelAcesso(id, novoRole) {
+  if (!isPerfilAdmin()) return alert('Apenas o Dono Principal (Admin) pode alterar o nível de acesso.');
+  if (id === currentProfile.id) return alert('Você não pode alterar o seu próprio nível de Administrador.');
+  if (!['admin', 'trainer', 'student'].includes(novoRole)) return;
+  await supabaseClient.from('profiles').update({ role: novoRole }).eq('id', id);
+  await carregarListaAlunosSupabase();
 }
 
 async function alternarStatusAluno(id, statusAtual) {
-  if (id === currentProfile.id) return alert('Você não pode desativar sua própria conta de administrador.');
+  if (!isPerfilGestor()) return;
+  if (id === currentProfile.id) return alert('Você não pode desativar sua própria conta.');
+  const alvo = listaPerfisAutorizados.find(p => p.id === id);
+  if (alvo && alvo.role === 'admin' && !isPerfilAdmin()) {
+    return alert('Você não pode bloquear o Administrador principal.');
+  }
   await supabaseClient.from('profiles').update({ active: !statusAtual }).eq('id', id);
   await carregarListaAlunosSupabase();
 }
@@ -544,19 +610,32 @@ async function alternarStatusAluno(id, statusAtual) {
 function renderizarAlunos() {
   const tbody = document.getElementById('tabela-alunos');
   if (!tbody) return;
-  tbody.innerHTML = listaPerfisAutorizados.map(p => `
-    <tr>
-      <td><strong>${p.full_name || '-'}</strong></td>
-      <td>${p.email}</td>
-      <td>${p.role === 'admin' ? '👑 Dono Principal' : p.role === 'trainer' ? '🏋️ Treinador' : '🏃 Aluno'}</td>
-      <td>${p.active ? '✅ Ativo' : '⛔ Bloqueado'}</td>
-      <td style="display:flex; gap:6px;">
-        <button class="btn-outline" onclick="trocarAlunoAtivo('${p.id}'); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button>
-        <button class="btn-outline" onclick="zerarDadosAluno('${p.id}', '${(p.full_name || p.email).replace(/'/g, '')}')">Zerar Dados</button>
-        ${p.id !== currentProfile?.id ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active})">${p.active ? 'Bloquear' : 'Ativar'}</button>` : ''}
-      </td>
-    </tr>
-  `).join('');
+  const souAdmin = isPerfilAdmin();
+  tbody.innerHTML = listaPerfisAutorizados.map(p => {
+    const nomeSeguro = (p.full_name || p.email).replace(/'/g, '');
+    const podeGerenciar = p.id !== currentProfile?.id && (souAdmin || p.role === 'student');
+    const roleCell = souAdmin && p.id !== currentProfile?.id
+      ? `<select onchange="alterarNivelAcesso('${p.id}', this.value)" style="padding:4px 8px; border-radius:6px; font-size:12px;">
+          <option value="student" ${p.role === 'student' ? 'selected' : ''}>🏃 Aluno</option>
+          <option value="trainer" ${p.role === 'trainer' ? 'selected' : ''}>🏋️ Treinador</option>
+          <option value="admin" ${p.role === 'admin' ? 'selected' : ''}>👑 Admin</option>
+        </select>`
+      : (p.role === 'admin' ? '👑 Dono Principal' : p.role === 'trainer' ? '🏋️ Treinador' : '🏃 Aluno');
+
+    return `
+      <tr>
+        <td><strong>${p.full_name || '-'}</strong></td>
+        <td>${p.email}</td>
+        <td>${roleCell}</td>
+        <td>${p.active ? '✅ Ativo' : '⛔ Bloqueado'}</td>
+        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-outline" onclick="trocarAlunoAtivo('${p.id}'); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button>
+          <button class="btn-outline" onclick="zerarDadosAluno('${p.id}', '${nomeSeguro}')">Zerar Dados</button>
+          ${podeGerenciar ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active})">${p.active ? 'Bloquear' : 'Ativar'}</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 // ================= COMPRESSÃO DE IMAGENS =================
@@ -625,13 +704,11 @@ function inicializarEventosArrasto360() {
   const stage = document.getElementById('v360-stage');
   if (!stage || stage.dataset.bound === 'true') return;
   stage.dataset.bound = 'true';
-
   stage.addEventListener('pointerdown', (e) => {
     arrastando360 = true;
     inicioArrastoX = e.clientX;
     pararAutoGiro360();
   });
-
   window.addEventListener('pointermove', (e) => {
     if (!arrastando360) return;
     const deltaX = e.clientX - inicioArrastoX;
@@ -641,7 +718,6 @@ function inicializarEventosArrasto360() {
       inicioArrastoX = e.clientX;
     }
   });
-
   window.addEventListener('pointerup', () => {
     arrastando360 = false;
   });
@@ -656,7 +732,6 @@ function obterFrames360() {
     { key: 'costas', nome: 'Costas', grau: '180°' },
     { key: 'esq', nome: 'Lado Esquerdo', grau: '270°' }
   ];
-
   if (fonte.startsWith('av_') && db.avaliacoes) {
     const idx = Number(fonte.replace('av_', ''));
     const av = db.avaliacoes[idx];
@@ -668,7 +743,6 @@ function obterFrames360() {
       }));
     }
   }
-
   return angulosOrdem.map(a => {
     const item = (db.galeria || []).find(g => g.angulo === a.nome);
     return {
@@ -705,11 +779,9 @@ function renderizarVisualizador360() {
   const conteudo = document.getElementById('v360-conteudo');
   const slider = document.getElementById('v360-slider');
   if (!conteudo) return;
-
   if (badgeAngulo) badgeAngulo.textContent = `${frame.grau} • ${frame.nome}`;
   if (badgeData) badgeData.textContent = frame.info;
   if (slider) slider.value = indice360Atual;
-
   if (frame.foto) {
     conteudo.style.padding = '0';
     conteudo.innerHTML = `<img src="${frame.foto}" alt="${frame.nome}">`;
@@ -790,6 +862,9 @@ function executarBuscaGlobal(termo) {
   db.refeicoes.forEach(r => {
     if (r.alimento.toLowerCase().includes(q)) res.push({ txt: `🥗 ${r.alimento}`, aba: 'alimentacao' });
   });
+  (db.calendario || []).forEach(ev => {
+    if (ev.titulo.toLowerCase().includes(q)) res.push({ txt: `📅 ${ev.titulo} (${ev.data})`, aba: 'calendario' });
+  });
   box.style.display = 'block';
   box.innerHTML = res.length
     ? res.map(r => `<div class="search-item" onclick="document.getElementById('search-results').style.display='none'; document.querySelector('[onclick*=\\'${r.aba}\\']').click();">${r.txt}</div>`).join('')
@@ -857,9 +932,7 @@ function adicionarExercicio() {
   const carga = Number(document.getElementById('t-carga').value) || 0;
   const fileInput = document.getElementById('t-foto');
   const file = fileInput && fileInput.files[0];
-
   if (!exercicio || !series || !reps) return alert('Preencha exercício, séries e repetições.');
-
   comprimirImagem(file, (foto) => {
     db.treinos.push({ divisao, exercicio, series, reps, carga, foto });
     salvarDB();
@@ -904,7 +977,6 @@ function renderizarTreinos() {
         </div>
       `).join('') || '<div class="card text-muted">Nenhum exercício cadastrado ainda. Adicione acima!</div>';
   }
-
   const hist = document.getElementById('historico-treinos');
   if (hist) {
     hist.innerHTML = db.historicoTreinos.length
@@ -929,9 +1001,7 @@ function registrarCorrida() {
   const fc = Number(document.getElementById('c-fc').value) || '-';
   const fileInput = document.getElementById('c-foto');
   const file = fileInput && fileInput.files[0];
-
   if (!distancia || !tempo) return alert('Informe distância e tempo.');
-
   comprimirImagem(file, (foto) => {
     db.corridas.push({ data: new Date().toISOString().split('T')[0], tipo, distancia, tempo, fc, foto });
     ganharXP(60);
@@ -951,7 +1021,6 @@ function renderizarCorridas() {
   document.getElementById('c-total-tempo').textContent = `${tmp} min`;
   document.getElementById('c-pace-medio').textContent = formatarPace(km > 0 ? tmp / km : 0);
   document.getElementById('c-qtd').textContent = db.corridas.length;
-
   document.getElementById('historico-corridas').innerHTML = db.corridas.length
     ? [...db.corridas].reverse().map(c => `
       <tr>
@@ -995,9 +1064,7 @@ function registrarRefeicao() {
   const carb = Number(document.getElementById('a-carb').value) || 0;
   const fileInput = document.getElementById('a-foto');
   const file = fileInput && fileInput.files[0];
-
   if (!alimento) return alert('Descreva a refeição.');
-
   comprimirImagem(file, (foto) => {
     db.refeicoes.push({ refeicao, alimento, kcal, prot, carb, foto });
     ganharXP(15);
@@ -1044,7 +1111,6 @@ async function lerPdfAvaliacao(event) {
   if (!file) return;
   const statusEl = document.getElementById('status-pdf');
   statusEl.textContent = '⏳ Extraindo medidas do PDF...';
-
   try {
     const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
     let texto = '';
@@ -1056,20 +1122,17 @@ async function lerPdfAvaliacao(event) {
       const m = texto.match(rgx);
       return m ? parseFloat(m[1].replace(',', '.')) : null;
     };
-
     document.getElementById('e-data').value = new Date().toISOString().split('T')[0];
     const peso = extrair(/(?:peso|massa corporal|massa total)[^\d]{0,20}(\d{2,3}[.,]\d{1,2})/i);
     const bf = extrair(/(?:gordura corporal|%\s*gordura|bf|pgc)[^\d]{0,20}(\d{1,2}[.,]\d{1,2})/i);
     const cintura = extrair(/(?:cintura)[^\d]{0,20}(\d{2,3}[.,]?\d{0,2})/i);
     const quadril = extrair(/(?:quadril)[^\d]{0,20}(\d{2,3}[.,]?\d{0,2})/i);
     const braco = extrair(/(?:bra[çc]o)[^\d]{0,20}(\d{2}[.,]?\d{0,2})/i);
-
     if (peso) document.getElementById('e-peso').value = peso;
     if (bf) document.getElementById('e-bf').value = bf;
     if (cintura) document.getElementById('e-cintura').value = cintura;
     if (quadril) document.getElementById('e-quadril').value = quadril;
     if (braco) document.getElementById('e-braco').value = braco;
-
     statusEl.innerHTML = `<span style="color:#10b981;">✓ PDF processado! Campos preenchidos automaticamente.</span>`;
   } catch (err) {
     statusEl.textContent = 'Erro ao ler PDF: ' + err.message;
@@ -1083,7 +1146,6 @@ async function registrarAvaliacao() {
   const cintura = Number(document.getElementById('e-cintura').value) || 0;
   const quadril = Number(document.getElementById('e-quadril').value) || 0;
   const braco = Number(document.getElementById('e-braco').value) || 0;
-
   if (!peso) return alert('Preencha pelo menos o Peso (kg) para registrar a avaliação.');
 
   const fotosCopia = { ...fotosTempAvaliacao };
@@ -1104,7 +1166,7 @@ async function registrarAvaliacao() {
   if (activeStudentId) {
     await supabaseClient.from('assessments').insert({
       student_id: activeStudentId,
-      trainer_id: currentProfile?.role !== 'student' ? currentProfile?.id : null,
+      trainer_id: isPerfilGestor() ? currentProfile?.id : null,
       weight: peso,
       body_fat: bf,
       notes: `Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm`,
@@ -1196,7 +1258,7 @@ function renderizarAvaliacoes() {
 
   const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
   if (sel1 && sel2) {
-    const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso}kg${a.bf ? ' / ' + a.bf + '%' : ''})</option>`).join('');
+    const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso} kg${a.bf ? ' / ' + a.bf + '%' : ''})</option>`).join('');
     sel1.innerHTML = opts;
     sel2.innerHTML = opts;
     sel1.value = 0;
@@ -1298,7 +1360,6 @@ function compartilharComparativoWhatsApp() {
     ``,
     `⚖️ *Peso:* ${av1.peso.toFixed(1)} kg ➔ ${av2.peso.toFixed(1)} kg (*${fmtSinal(diffP, 'kg')}*)`
   ];
-
   if (av1.bf || av2.bf) {
     linhas.push(`🔥 *% Gordura:* ${av1.bf.toFixed(1)}% ➔ ${av2.bf.toFixed(1)}% (*${fmtSinal(diffBf, '%')}*)`);
     linhas.push(`💪 *Massa Magra:* ${mm1.toFixed(1)} kg ➔ ${mm2.toFixed(1)} kg (*${fmtSinal(diffMm, 'kg')}*)`);
@@ -1309,11 +1370,10 @@ function compartilharComparativoWhatsApp() {
   if (db.perfil.metaPeso) {
     const faltaMeta = (av2.peso - Number(db.perfil.metaPeso)).toFixed(1);
     linhas.push(``);
-    linhas.push(`🎯 *Meta de Peso:* ${Number(db.perfil.metaPeso).toFixed(1)} kg (Diferença atual: ${faltaMeta > 0 ? '+' : ''}${faltaMeta} kg)`);
+    linhas.push(`🎯 *Meta de Peso:* ${Number(db.perfil.metaPeso).toFixed(1)} kg (Diferença atual: ${Number(faltaMeta) > 0 ? '+' : ''}${faltaMeta} kg)`);
   }
   linhas.push(``);
   linhas.push(`_Acompanhamento gerado pelo sistema V3 Fitness._`);
-
   abrirLinkWhatsApp(linhas.join('\n'));
 }
 
@@ -1357,14 +1417,12 @@ function atualizarSelectsComparativoGaleria() {
   const s2 = document.getElementById('comp-gal-2');
   const box = document.getElementById('comparativo-galeria-box');
   if (!s1 || !s2 || !box) return;
-
   if (!db.galeria || db.galeria.length === 0) {
     s1.innerHTML = '<option value="">Nenhuma foto na galeria</option>';
     s2.innerHTML = '<option value="">Nenhuma foto na galeria</option>';
     box.innerHTML = '<div class="text-muted" style="grid-column: 1 / -1; font-size:13px;">Publique fotos na aba <strong>Evolução Corporal</strong> para compará-las aqui lado a lado.</div>';
     return;
   }
-
   const opts = db.galeria.map((g, idx) => `<option value="${idx}">${g.data} — ${g.angulo} (${g.peso} kg)</option>`).join('');
   s1.innerHTML = opts;
   s2.innerHTML = opts;
@@ -1378,11 +1436,9 @@ function gerarComparativoGaleria() {
   const s2 = document.getElementById('comp-gal-2');
   const box = document.getElementById('comparativo-galeria-box');
   if (!s1 || !s2 || !box || !db.galeria.length) return;
-
   const g1 = db.galeria[Number(s1.value)];
   const g2 = db.galeria[Number(s2.value)];
   if (!g1 || !g2) return;
-
   box.innerHTML = `
     <div class="card">
       <span class="badge-emerald">ANTES • ${g1.angulo}</span>
@@ -1403,11 +1459,9 @@ function renderizarAnalitico(dias = 365) {
   const tickColor = isLight ? '#475569' : '#a1a1aa';
   const limiteMs = dias * 86400000;
   const agoraMs = Date.now();
-
   const avsFiltradas = dias >= 365
     ? db.avaliacoes
     : db.avaliacoes.filter(a => (agoraMs - new Date(a.data).getTime()) <= limiteMs);
-
   const treinosFiltrados = dias >= 365
     ? db.historicoTreinos
     : db.historicoTreinos.filter(h => (agoraMs - new Date(h.data).getTime()) <= limiteMs);
@@ -1456,7 +1510,6 @@ function coletarResumoDadosParaIA() {
     braco: a.braco,
     qtdFotos: a.fotos ? Object.keys(a.fotos).filter(k => a.fotos[k]).length : 0
   }));
-
   const treinos = (db.treinos || []).map(t => ({
     divisao: t.divisao,
     exercicio: t.exercicio,
@@ -1464,7 +1517,6 @@ function coletarResumoDadosParaIA() {
     reps: t.reps,
     carga: t.carga
   }));
-
   const corridas = (db.corridas || []).slice(-10).map(c => ({
     data: c.data,
     tipo: c.tipo,
@@ -1472,7 +1524,6 @@ function coletarResumoDadosParaIA() {
     tempoMin: c.tempo,
     fc: c.fc
   }));
-
   const refeicoes = (db.refeicoes || []).map(r => ({
     refeicao: r.refeicao,
     alimento: r.alimento,
@@ -1480,7 +1531,6 @@ function coletarResumoDadosParaIA() {
     prot: r.prot,
     carb: r.carb
   }));
-
   return {
     perfil: {
       nome: db.perfil.nome,
@@ -1506,6 +1556,7 @@ function coletarResumoDadosParaIA() {
       aguaMl: db.aguaHoje,
       refeicoes
     },
+    agendaProxima: (db.calendario || []).filter(ev => !ev.concluido).slice(0, 10),
     xp: db.xp
   };
 }
@@ -1519,7 +1570,6 @@ async function executarDiagnosticoIA() {
   if (carregandoDiagnosticoIA) return;
   carregandoDiagnosticoIA = true;
   gerarAnaliseIA();
-
   try {
     const resp = await fetch('/api/ia', {
       method: 'POST',
@@ -1692,7 +1742,6 @@ function gerarAnaliseIA() {
 function renderizarChatIA() {
   const box = document.getElementById('ia-resposta-chat');
   if (!box) return;
-
   const mensagensHtml = chatHistoricoIA.length
     ? chatHistoricoIA.map(m => `
         <div style="padding:10px 12px; border-radius:10px; margin-bottom:8px; ${
@@ -1734,12 +1783,10 @@ async function enviarPerguntaLivreIA(perguntaPronta = null) {
   const input = document.getElementById('ia-chat-input');
   const texto = (perguntaPronta || (input ? input.value : '')).trim();
   if (!texto) return;
-
   if (input) input.value = '';
   chatHistoricoIA.push({ autor: 'user', texto });
   carregandoChatIA = true;
   renderizarChatIA();
-
   try {
     const resp = await fetch('/api/ia', {
       method: 'POST',
@@ -1779,33 +1826,99 @@ function perguntarIA(tema) {
   enviarPerguntaLivreIA(mapaPerguntas[tema] || tema);
 }
 
-// ================= CALENDÁRIO, GAMIFICAÇÃO, RELATÓRIO & PERFIL =================
+// ================= CALENDÁRIO / AGENDA COMPLETA =================
 function adicionarEventoCalendario() {
-  const data = document.getElementById('cal-data').value;
-  const tipo = document.getElementById('cal-tipo').value;
-  const titulo = document.getElementById('cal-titulo').value.trim();
-  if (!data || !titulo) return alert('Informe data e atividade.');
-  db.calendario.push({ data, tipo, titulo, concluido: false });
+  const dataEl = document.getElementById('cal-data');
+  const horaEl = document.getElementById('cal-hora');
+  const tipoEl = document.getElementById('cal-tipo');
+  const tituloEl = document.getElementById('cal-titulo');
+  const obsEl = document.getElementById('cal-obs');
+
+  const data = dataEl ? dataEl.value : '';
+  const hora = horaEl ? horaEl.value : '';
+  const tipo = tipoEl ? tipoEl.value : 'Treino';
+  const titulo = tituloEl ? tituloEl.value.trim() : '';
+  const obs = obsEl ? obsEl.value.trim() : '';
+
+  if (!data || !titulo) return alert('Informe a data e a atividade para agendar.');
+
+  if (!Array.isArray(db.calendario)) db.calendario = [];
+  db.calendario.push({
+    id: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    data,
+    hora,
+    tipo,
+    titulo,
+    obs,
+    concluido: false
+  });
+
+  db.calendario.sort((a, b) => {
+    const ka = `${a.data} ${a.hora || '00:00'}`;
+    const kb = `${b.data} ${b.hora || '00:00'}`;
+    return ka.localeCompare(kb);
+  });
+
   salvarDB();
-  document.getElementById('cal-titulo').value = '';
+  if (tituloEl) tituloEl.value = '';
+  if (horaEl) horaEl.value = '';
+  if (obsEl) obsEl.value = '';
+  renderizarCalendario();
+}
+
+function alternarEventoCalendario(idx) {
+  if (!db.calendario || !db.calendario[idx]) return;
+  const estavaConcluido = Boolean(db.calendario[idx].concluido);
+  db.calendario[idx].concluido = !estavaConcluido;
+  if (!estavaConcluido) {
+    ganharXP(15);
+  } else {
+    salvarDB();
+  }
+  atualizarTudo();
+}
+
+function excluirEventoCalendario(idx) {
+  if (!db.calendario || !db.calendario[idx]) return;
+  db.calendario.splice(idx, 1);
+  salvarDB();
   renderizarCalendario();
 }
 
 function renderizarCalendario() {
   const el = document.getElementById('lista-calendario');
   if (!el) return;
-  el.innerHTML = db.calendario.length
-    ? db.calendario.map((ev, i) => `
-      <tr>
-        <td>${ev.data}</td><td>${ev.tipo}</td>
-        <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">${ev.titulo}</td>
-        <td>${ev.concluido ? '✅ Concluído' : '⏳ Planejado'}</td>
-        <td><button class="btn-outline" onclick="db.calendario[${i}].concluido=!db.calendario[${i}].concluido; salvarDB(); renderizarCalendario();">Alternar</button></td>
-      </tr>
-    `).join('')
+  const hojeStr = new Date().toISOString().split('T')[0];
+
+  el.innerHTML = db.calendario && db.calendario.length
+    ? db.calendario.map((ev, i) => {
+        const atrasado = !ev.concluido && ev.data < hojeStr;
+        const dataFormatada = ev.hora ? `${ev.data} • ${ev.hora}` : ev.data;
+        const statusTxt = ev.concluido
+          ? '✅ Concluído'
+          : atrasado
+            ? '⚠️ Pendente'
+            : '⏳ Planejado';
+        return `
+          <tr>
+            <td>${dataFormatada}</td>
+            <td>${ev.tipo}</td>
+            <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">
+              <strong>${ev.titulo}</strong>
+              ${ev.obs ? `<div class="text-muted" style="font-size:12px;">${ev.obs}</div>` : ''}
+            </td>
+            <td>${statusTxt}</td>
+            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-outline" onclick="alternarEventoCalendario(${i})">${ev.concluido ? 'Reabrir' : 'Concluir'}</button>
+              <button class="btn-danger-sm" onclick="excluirEventoCalendario(${i})">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('')
     : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma atividade agendada.</td></tr>';
 }
 
+// ================= GAMIFICAÇÃO, RELATÓRIO & PERFIL =================
 function renderizarGamificacao() {
   const nivel = Math.floor(db.xp / 200) + 1;
   document.getElementById('side-nivel').textContent = `Nível ${nivel}`;
@@ -1889,7 +2002,6 @@ async function salvarPerfil() {
     restricoes: document.getElementById('p-restricoes').value,
     rotina: document.getElementById('p-rotina').value
   };
-
   if (activeStudentId) {
     await supabaseClient.from('profiles').update({ full_name: db.perfil.nome }).eq('id', activeStudentId);
   }
@@ -1946,6 +2058,7 @@ function atualizarTudo() {
 
   let mGorda = 0;
   let mMagra = 0;
+
   if (temAv) {
     mGorda = u.bf ? u.peso * (u.bf / 100) : 0;
     mMagra = u.bf ? u.peso - mGorda : 0;
