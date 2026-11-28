@@ -1949,7 +1949,32 @@
         badge.classList.remove('visible');
       }
     }
-  </script>
-  <script src="script.js?v=9"></script>
+  </script><div id="auth-screen" class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-topbar">
+      <button type="button" id="btn-tema-login" class="btn-outline theme-toggle-btn" onclick="alternarTema()">☀️ Tema Claro</button>
+    </div>
+
+    <div class="auth-logo">
+      <div class="logo-icon">V3</div>
+      <h2>V3 Fitness</h2>
+      <p>Acesso Restrito • Treinadores e Alunos Autorizados</p>
+    </div>
+
+    <form id="form-login" onsubmit="fazerLogin(event)">
+      <div class="input-group">
+        <label for="login-email">E-mail cadastrado</label>
+        <input type="email" id="login-email" placeholder="seu@email.com" required>
+      </div>
+      <div class="input-group">
+        <label for="login-senha">Senha</label>
+        <input type="password" id="login-senha" placeholder="••••••••" required>
+      </div>
+      <button type="submit" id="btn-login-submit" class="btn-emerald w-full" style="margin-top:4px;">Entrar na Plataforma</button>
+      <button type="button" class="btn-outline w-full" style="margin-top:10px;" onclick="recuperarSenha()">Esqueci minha senha</button>
+      <div id="auth-feedback" class="auth-feedback-box"></div>
+    </form>
+  </div>
+</div>  <script src="script.js?v=9"></script>
 </body>
 </html>
