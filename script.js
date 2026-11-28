@@ -41,6 +41,13 @@ function fecharMenuMobile() {
   if (overlay) overlay.classList.remove('active');
 }
 
+function limparCamposLogin() {
+  const emailEl = document.getElementById('login-email');
+  const senhaEl = document.getElementById('login-senha');
+  if (emailEl) emailEl.value = '';
+  if (senhaEl) senhaEl.value = '';
+}
+
 // ================= CAPTURA DE MÍDIA (CÂMERA & GALERIA) =================
 function sincronizarFotoInput(camInput, targetInputId, statusId) {
   const target = document.getElementById(targetInputId);
@@ -70,7 +77,16 @@ function limparStatusFoto(statusId) {
 // ================= BASE ZERADA PARA NOVOS USUÁRIOS =================
 function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
   const avaliacoesIniciais = (pesoInicial && Number(pesoInicial) > 0)
-    ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInicial), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
+    ? [{
+        data: new Date().toISOString().split('T')[0],
+        origem: 'casa',
+        peso: Number(pesoInicial),
+        bf: 0,
+        cintura: 0,
+        quadril: 0,
+        braco: 0,
+        fotos: {}
+      }]
     : [];
   return {
     xp: 0,
@@ -111,6 +127,7 @@ let listaPerfisAutorizados = [];
 let activeStudentId = null;
 let db = criarAlunoBase('Carregando...', '');
 let fotosTempAvaliacao = {};
+let pdfTempAvaliacao = null;
 let chartPeso = null, chartComp = null, chartCorrida = null, chartAnBF = null, chartAnVol = null;
 let timerInterval = null, segundosTreino = 0;
 let syncTimeout = null;
@@ -169,10 +186,32 @@ function mostrarFeedbackAuth(msg, isError = true) {
   el.textContent = msg;
 }
 
-// ================= AUTENTICAÇÃO SUPABASE (3 NÍVEIS: ADMIN, TRAINER, STUDENT) =================
+// ================= AUTENTICAÇÃO SUPABASE (GOOGLE OAUTH + 3 NÍVEIS) =================
+async function fazerLoginGoogle() {
+  try {
+    if (!supabaseClient) {
+      throw new Error('Conexão com Supabase não carregou. Atualize a página.');
+    }
+    mostrarFeedbackAuth('Redirecionando para o login seguro do Google...', false);
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin
+      }
+    });
+    if (error) {
+      mostrarFeedbackAuth('Erro ao conectar com Google: ' + error.message);
+    }
+  } catch (err) {
+    mostrarFeedbackAuth('Falha no login Google: ' + (err && err.message ? err.message : err));
+  }
+}
+
 async function verificarSessao() {
   try {
     aplicarTemaSalvo();
+    limparCamposLogin();
+    setTimeout(limparCamposLogin, 250);
     inicializarEventosArrasto360();
     if (!supabaseClient) return;
 
@@ -186,11 +225,30 @@ async function verificarSessao() {
     }
 
     currentUser = session.user;
-    const { data: profile, error } = await supabaseClient
+    let { data: profile, error } = await supabaseClient
       .from('profiles')
       .select('*')
       .eq('id', currentUser.id)
-      .single();
+      .maybeSingle();
+
+    // Suporte para primeiro acesso via Conta Google (cria perfil student se permitido)
+    if (!profile && !error) {
+      const nomeGoogle = currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || currentUser.email.split('@')[0];
+      const { data: novoPerfil, error: insertErr } = await supabaseClient
+        .from('profiles')
+        .insert({
+          id: currentUser.id,
+          email: currentUser.email,
+          full_name: nomeGoogle,
+          role: 'student',
+          active: true
+        })
+        .select('*')
+        .maybeSingle();
+      if (!insertErr && novoPerfil) {
+        profile = novoPerfil;
+      }
+    }
 
     if (error || !profile || profile.active === false) {
       limparCachesLocais();
@@ -233,6 +291,10 @@ async function verificarSessao() {
     const menuAlunos = document.getElementById('menu-btn-alunos');
     if (switcherBox) switcherBox.style.display = gestor ? 'block' : 'none';
     if (menuAlunos) menuAlunos.style.display = gestor ? 'block' : 'none';
+
+    const dataHoje = new Date().toISOString().split('T')[0];
+    const eDataEl = document.getElementById('e-data');
+    if (eDataEl && !eDataEl.value) eDataEl.value = dataHoje;
 
     await carregarListaAlunosSupabase();
   } catch (err) {
@@ -277,6 +339,7 @@ async function fazerLogin(e) {
       mostrarFeedbackAuth('Login sem sessão ativa. Verifique se o usuário está confirmado no Supabase.');
       return;
     }
+    limparCamposLogin();
     await verificarSessao();
   } catch (err) {
     mostrarFeedbackAuth('Falha na autenticação: ' + (err && err.message ? err.message : err));
@@ -308,7 +371,10 @@ async function sairConta() {
   listaPerfisAutorizados = [];
   activeStudentId = null;
   chatHistoricoIA = [];
+  fotosTempAvaliacao = {};
+  pdfTempAvaliacao = null;
   db = criarAlunoBase('', '');
+  limparCamposLogin();
   document.getElementById('auth-screen').style.display = 'flex';
   document.getElementById('app-screen').style.display = 'none';
 }
@@ -405,6 +471,7 @@ async function carregarDadosAlunoSupabase(studentId) {
   activeStudentId = studentId;
   chatHistoricoIA = [];
   fotosTempAvaliacao = {};
+  pdfTempAvaliacao = null;
 
   const perfilMeta = listaPerfisAutorizados.find(p => p.id === studentId) || currentProfile;
   const nomePadrao = perfilMeta.full_name || perfilMeta.email.split('@')[0];
@@ -450,6 +517,10 @@ async function carregarDadosAlunoSupabase(studentId) {
   }
 
   carregarFormularioPerfil();
+  if (db.perfil.altura) {
+    const eAlt = document.getElementById('e-altura');
+    if (eAlt && !eAlt.value) eAlt.value = db.perfil.altura;
+  }
   atualizarTudo();
 }
 
@@ -467,7 +538,6 @@ async function carregarListaAlunosSupabase() {
     .select('*')
     .order('created_at', { ascending: true });
 
-  // Treinador visualiza a própria conta e os seus alunos vinculados
   if (isPerfilTreinador()) {
     query = query.or(`id.eq.${currentProfile.id},trainer_id.eq.${currentProfile.id}`);
   }
@@ -501,13 +571,19 @@ async function trocarAlunoAtivo(studentId) {
 }
 
 async function cadastrarNovoAluno() {
-  if (!isPerfilGestor()) return alert('Apenas administradores ou treinadores podem vincular alunos.');
+  if (!isPerfilGestor()) return alert('Apenas administradores ou treinadores podem vincular usuários.');
   const nome = document.getElementById('novo-aluno-nome').value.trim();
   const email = document.getElementById('novo-aluno-email').value.trim().toLowerCase();
+  const roleSel = document.getElementById('novo-aluno-role');
+  const roleDesejado = roleSel ? roleSel.value : 'student';
   const pesoInput = document.getElementById('novo-aluno-peso').value.trim();
   const metaInput = document.getElementById('novo-aluno-meta').value.trim();
 
-  if (!email) return alert('Informe o e-mail do aluno já criado no Supabase.');
+  if (!email) return alert('Informe o e-mail do usuário já criado no Supabase ou logado com Google.');
+
+  if (roleDesejado === 'trainer' && !isPerfilAdmin()) {
+    return alert('Apenas o Dono Principal (Admin) pode promover um usuário a Treinador.');
+  }
 
   const { data: perfilExistente, error } = await supabaseClient
     .from('profiles')
@@ -518,9 +594,9 @@ async function cadastrarNovoAluno() {
   if (error || !perfilExistente) {
     return alert(
       `O e-mail "${email}" ainda não foi criado no Supabase Auth.\n\n` +
-      `1. Clique no botão verde "+ Criar Login no Supabase" acima.\n` +
-      `2. Clique em "Add user" -> "Create new user", digite ${email} e uma senha, e marque "Auto Confirm User".\n` +
-      `3. Volte aqui e clique em "Vincular Aluno".`
+      `1. Clique no botão verde "+ Criar Login no Supabase" acima (ou peça para o usuário entrar com Google).\n` +
+      `2. Crie o usuário com ${email} e marque "Auto Confirm User".\n` +
+      `3. Volte aqui e clique em "Vincular Usuário".`
     );
   }
 
@@ -529,10 +605,13 @@ async function cadastrarNovoAluno() {
   }
 
   const nomeFinal = nome || perfilExistente.full_name || email.split('@')[0];
+  const roleFinal = isPerfilAdmin() && ['student', 'trainer'].includes(roleDesejado) ? roleDesejado : 'student';
+
   await supabaseClient
     .from('profiles')
     .update({
       full_name: nomeFinal,
+      role: roleFinal,
       trainer_id: currentProfile.id,
       active: true
     })
@@ -544,7 +623,7 @@ async function cadastrarNovoAluno() {
   db.perfil.nome = nomeFinal;
   db.perfil.metaPeso = metaInput ? Number(metaInput) : '';
   db.avaliacoes = pesoInput && Number(pesoInput) > 0
-    ? [{ data: new Date().toISOString().split('T')[0], peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
+    ? [{ data: new Date().toISOString().split('T')[0], origem: 'casa', peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
     : [];
 
   await sincronizarEstadoSupabase(perfilExistente.id, db);
@@ -555,7 +634,7 @@ async function cadastrarNovoAluno() {
   document.getElementById('novo-aluno-email').value = '';
   document.getElementById('novo-aluno-peso').value = '';
   document.getElementById('novo-aluno-meta').value = '';
-  alert(`Aluno ${nomeFinal} vinculado com sucesso e com painel individual pronto!`);
+  alert(`Usuário ${nomeFinal} vinculado com sucesso!`);
 }
 
 async function zerarDadosAluno(studentId, nomeAluno) {
@@ -581,6 +660,7 @@ async function zerarDadosAluno(studentId, nomeAluno) {
     db = baseZerada;
     chatHistoricoIA = [];
     fotosTempAvaliacao = {};
+    pdfTempAvaliacao = null;
     carregarFormularioPerfil();
     atualizarTudo();
   }
@@ -608,12 +688,32 @@ async function alternarStatusAluno(id, statusAtual) {
 }
 
 function renderizarAlunos() {
+  const meuNivelEl = document.getElementById('gestao-meu-nivel');
+  const totalUsersEl = document.getElementById('gestao-total-usuarios');
+  const totalAlunosEl = document.getElementById('gestao-total-alunos');
+
+  if (meuNivelEl && currentProfile) {
+    meuNivelEl.textContent = currentProfile.role === 'admin'
+      ? '👑 Dono Principal (Admin)'
+      : currentProfile.role === 'trainer'
+        ? '🏋️ Treinador Profissional'
+        : '🏃 Aluno';
+  }
+  if (totalUsersEl) totalUsersEl.textContent = listaPerfisAutorizados.length;
+  if (totalAlunosEl) {
+    totalAlunosEl.textContent = listaPerfisAutorizados.filter(p => p.role === 'student' && p.active !== false).length;
+  }
+
   const tbody = document.getElementById('tabela-alunos');
   if (!tbody) return;
   const souAdmin = isPerfilAdmin();
+
   tbody.innerHTML = listaPerfisAutorizados.map(p => {
     const nomeSeguro = (p.full_name || p.email).replace(/'/g, '');
     const podeGerenciar = p.id !== currentProfile?.id && (souAdmin || p.role === 'student');
+    const respObj = listaPerfisAutorizados.find(x => x.id === p.trainer_id);
+    const respNome = respObj ? (respObj.full_name || respObj.email) : (p.role === 'admin' ? 'Sistema' : 'Direto');
+
     const roleCell = souAdmin && p.id !== currentProfile?.id
       ? `<select onchange="alterarNivelAcesso('${p.id}', this.value)" style="padding:4px 8px; border-radius:6px; font-size:12px;">
           <option value="student" ${p.role === 'student' ? 'selected' : ''}>🏃 Aluno</option>
@@ -627,11 +727,12 @@ function renderizarAlunos() {
         <td><strong>${p.full_name || '-'}</strong></td>
         <td>${p.email}</td>
         <td>${roleCell}</td>
-        <td>${p.active ? '✅ Ativo' : '⛔ Bloqueado'}</td>
+        <td>${respNome}</td>
+        <td>${p.active !== false ? '✅ Ativo' : '⛔ Bloqueado'}</td>
         <td style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn-outline" onclick="trocarAlunoAtivo('${p.id}'); document.querySelector('[onclick*=\\'dashboard\\']').click();">Abrir Painel</button>
           <button class="btn-outline" onclick="zerarDadosAluno('${p.id}', '${nomeSeguro}')">Zerar Dados</button>
-          ${podeGerenciar ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active})">${p.active ? 'Bloquear' : 'Ativar'}</button>` : ''}
+          ${podeGerenciar ? `<button class="btn-danger-sm" onclick="alternarStatusAluno('${p.id}', ${p.active !== false})">${p.active !== false ? 'Bloquear' : 'Ativar'}</button>` : ''}
         </td>
       </tr>
     `;
@@ -1105,51 +1206,403 @@ function renderizarAlimentacao() {
     : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Nenhuma refeição registrada hoje.</td></tr>';
 }
 
-// ================= LEITOR PDF, AVALIAÇÃO & COMPARATIVOS =================
+// ================= AVALIAÇÃO FÍSICA (MODO CASA + MODO PROFISSIONAL / PDF COM IA) =================
+function alternarModoAvaliacao(modo) {
+  const origemEl = document.getElementById('e-origem-tipo');
+  const btnCasa = document.getElementById('btn-modo-casa');
+  const btnProf = document.getElementById('btn-modo-profissional');
+  const blocoProf = document.getElementById('bloco-avaliacao-profissional');
+
+  if (origemEl) origemEl.value = modo;
+  if (btnCasa) btnCasa.classList.toggle('active', modo === 'casa');
+  if (btnProf) btnProf.classList.toggle('active', modo === 'profissional');
+  if (blocoProf) {
+    blocoProf.style.display = modo === 'casa' ? 'none' : 'block';
+  }
+}
+
+function somarDobrasAutomatico() {
+  const ids = [
+    'e-dobra-tricipital',
+    'e-dobra-subescapular',
+    'e-dobra-axilar',
+    'e-dobra-toracica',
+    'e-dobra-abdominal',
+    'e-dobra-suprailiaca',
+    'e-dobra-coxa'
+  ];
+  let soma = 0;
+  let contou = 0;
+  ids.forEach(id => {
+    const val = parseFloat(document.getElementById(id)?.value);
+    if (!isNaN(val) && val > 0) {
+      soma += val;
+      contou++;
+    }
+  });
+  const somaEl = document.getElementById('e-soma-dobras');
+  if (somaEl && contou > 0) {
+    somaEl.value = Number(soma.toFixed(1));
+  }
+}
+
+function calcularGorduraMarinhaEUA(sexo, alturaCm, pescocoCm, cinturaCm, quadrilCm) {
+  if (!alturaCm || !pescocoCm || !cinturaCm) return null;
+  if (sexo === 'feminino') {
+    if (!quadrilCm) return null;
+    const diff = cinturaCm + quadrilCm - pescocoCm;
+    if (diff <= 0) return null;
+    const bf = (495 / (1.29579 - 0.35004 * Math.log10(diff) + 0.22100 * Math.log10(alturaCm))) - 450;
+    return isFinite(bf) ? Math.min(60, Math.max(3, Number(bf.toFixed(1)))) : null;
+  } else {
+    const diff = cinturaCm - pescocoCm;
+    if (diff <= 0) return null;
+    const bf = (495 / (1.0324 - 0.19077 * Math.log10(diff) + 0.15456 * Math.log10(alturaCm))) - 450;
+    return isFinite(bf) ? Math.min(60, Math.max(3, Number(bf.toFixed(1)))) : null;
+  }
+}
+
+function classificarIMC(imc) {
+  if (!imc || imc <= 0) return '--';
+  if (imc < 18.5) return 'Abaixo do peso';
+  if (imc < 25) return 'Peso Normal';
+  if (imc < 30) return 'Sobrepeso';
+  if (imc < 35) return 'Obesidade Grau I';
+  if (imc < 40) return 'Obesidade Grau II';
+  return 'Obesidade Grau III';
+}
+
+function recalcularPreviewAvaliacao() {
+  const peso = parseFloat(document.getElementById('e-peso')?.value) || 0;
+  const altura = parseFloat(document.getElementById('e-altura')?.value) || Number(db.perfil.altura) || 0;
+  const pescoco = parseFloat(document.getElementById('e-pescoco')?.value) || 0;
+  const cintura = parseFloat(document.getElementById('e-cintura')?.value) || 0;
+  const quadril = parseFloat(document.getElementById('e-quadril')?.value) || 0;
+  let bf = parseFloat(document.getElementById('e-bf')?.value) || 0;
+
+  if (!bf && altura > 0 && pescoco > 0 && cintura > 0) {
+    const bfEstimado = calcularGorduraMarinhaEUA(db.perfil.sexo, altura, pescoco, cintura, quadril);
+    if (bfEstimado) bf = bfEstimado;
+  }
+
+  if (peso > 0 && bf > 0) {
+    const mg = Number((peso * (bf / 100)).toFixed(1));
+    const mm = Number((peso - mg).toFixed(1));
+    const mgEl = document.getElementById('e-massa-gorda');
+    const mmEl = document.getElementById('e-massa-magra');
+    if (mgEl && !mgEl.dataset.manual) mgEl.value = mg;
+    if (mmEl && !mmEl.dataset.manual) mmEl.value = mm;
+  }
+
+  if (peso > 0) {
+    const altM = altura / 100;
+    if (altM > 0) {
+      const imc = peso / (altM * altM);
+      const imcEl = document.getElementById('calc-imc-status');
+      if (imcEl) imcEl.textContent = `${imc.toFixed(1)} (${classificarIMC(imc)})`;
+    }
+    if (altura > 0 && db.perfil.idade) {
+      const tmb = db.perfil.sexo === 'masculino'
+        ? (10 * peso) + (6.25 * altura) - (5 * Number(db.perfil.idade)) + 5
+        : (10 * peso) + (6.25 * altura) - (5 * Number(db.perfil.idade)) - 161;
+      const tmbEl = document.getElementById('calc-tmb');
+      const gastoEl = document.getElementById('calc-gasto');
+      if (tmbEl) tmbEl.textContent = `${Math.round(tmb)} kcal`;
+      if (gastoEl) gastoEl.textContent = `${Math.round(tmb * 1.55)} kcal`;
+    }
+    const protSug = Math.round(peso * 2.0);
+    const aguaSug = Math.round(peso * 35);
+    const sugEl = document.getElementById('calc-macros-sugestao');
+    if (sugEl) sugEl.textContent = `${protSug}g Prot • ${aguaSug}ml`;
+  }
+}
+
+function aplicarMacrosSugeridosNaDieta() {
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const pesoRef = parseFloat(document.getElementById('e-peso')?.value) || (temAv ? db.avaliacoes[db.avaliacoes.length - 1].peso : 0);
+  if (!pesoRef || pesoRef <= 0) {
+    return alert('Informe ou registre pelo menos o seu Peso (kg) para calcular a sugestão de metas.');
+  }
+  const alturaRef = parseFloat(document.getElementById('e-altura')?.value) || Number(db.perfil.altura) || 170;
+  const idadeRef = Number(db.perfil.idade) || 30;
+  const tmb = db.perfil.sexo === 'masculino'
+    ? (10 * pesoRef) + (6.25 * alturaRef) - (5 * idadeRef) + 5
+    : (10 * pesoRef) + (6.25 * alturaRef) - (5 * idadeRef) - 161;
+  const gastoDiario = Math.round(tmb * 1.55);
+
+  const metaPeso = Number(db.perfil.metaPeso) || 0;
+  const calAlvo = metaPeso && metaPeso < pesoRef
+    ? Math.max(1400, gastoDiario - 400)
+    : metaPeso && metaPeso > pesoRef
+      ? gastoDiario + 300
+      : gastoDiario;
+
+  db.perfil.metaProt = Math.round(pesoRef * 2.0);
+  db.perfil.metaAgua = Math.round(pesoRef * 35);
+  db.perfil.metaCal = calAlvo;
+
+  salvarDB();
+  carregarFormularioPerfil();
+  atualizarTudo();
+  alert(`Metas sincronizadas com a aba Alimentação!\n• Calorias: ${db.perfil.metaCal} kcal/dia\n• Proteína: ${db.perfil.metaProt} g/dia\n• Água: ${db.perfil.metaAgua} ml/dia`);
+}
+
 async function lerPdfAvaliacao(event) {
   const file = event.target.files[0];
   if (!file) return;
   const statusEl = document.getElementById('status-pdf');
-  statusEl.textContent = '⏳ Extraindo medidas do PDF...';
+  const summaryEl = document.getElementById('ai-extract-summary');
+  if (statusEl) statusEl.textContent = '⏳ Lendo documento e extraindo medidas clínicas...';
+
   try {
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const arrayBuffer = await file.arrayBuffer();
+
+    // Guarda o arquivo PDF original para anexo permanente no histórico
+    const readerDataUrl = new FileReader();
+    readerDataUrl.onload = () => {
+      pdfTempAvaliacao = {
+        nome: file.name,
+        dataUrl: file.size <= 2600000 ? readerDataUrl.result : ''
+      };
+    };
+    readerDataUrl.readAsDataURL(file);
+
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     let texto = '';
     for (let i = 1; i <= pdf.numPages; i++) {
       const content = await (await pdf.getPage(i)).getTextContent();
       texto += content.items.map(it => it.str).join(' ') + '\n';
     }
-    const extrair = (rgx) => {
+
+    const extrairNum = (rgx) => {
       const m = texto.match(rgx);
       return m ? parseFloat(m[1].replace(',', '.')) : null;
     };
-    document.getElementById('e-data').value = new Date().toISOString().split('T')[0];
-    const peso = extrair(/(?:peso|massa corporal|massa total)[^\d]{0,20}(\d{2,3}[.,]\d{1,2})/i);
-    const bf = extrair(/(?:gordura corporal|%\s*gordura|bf|pgc)[^\d]{0,20}(\d{1,2}[.,]\d{1,2})/i);
-    const cintura = extrair(/(?:cintura)[^\d]{0,20}(\d{2,3}[.,]?\d{0,2})/i);
-    const quadril = extrair(/(?:quadril)[^\d]{0,20}(\d{2,3}[.,]?\d{0,2})/i);
-    const braco = extrair(/(?:bra[çc]o)[^\d]{0,20}(\d{2}[.,]?\d{0,2})/i);
-    if (peso) document.getElementById('e-peso').value = peso;
-    if (bf) document.getElementById('e-bf').value = bf;
-    if (cintura) document.getElementById('e-cintura').value = cintura;
-    if (quadril) document.getElementById('e-quadril').value = quadril;
-    if (braco) document.getElementById('e-braco').value = braco;
-    statusEl.innerHTML = `<span style="color:#10b981;">✓ PDF processado! Campos preenchidos automaticamente.</span>`;
+    const extrairTxt = (rgx) => {
+      const m = texto.match(rgx);
+      return m ? m[1].trim() : null;
+    };
+
+    // Muda automaticamente para o modo completo profissional
+    alternarModoAvaliacao('profissional');
+
+    // Data da avaliação (DD/MM/YYYY -> YYYY-MM-DD)
+    const matchData = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    const dataIso = matchData
+      ? `${matchData[3]}-${matchData[2]}-${matchData[1]}`
+      : new Date().toISOString().split('T')[0];
+    document.getElementById('e-data').value = dataIso;
+
+    // Extração completa (WebDiet + padrões clínicos)
+    const peso = extrairNum(/(?:peso atual|peso|massa corporal total|massa corporal)[^\d]{0,25}(\d{2,3}[.,]\d{1,2})/i);
+    const altura = extrairNum(/(?:altura atual|altura)[^\d]{0,20}(\d{3}(?:[.,]\d{1,2})?)/i);
+    const bf = extrairNum(/(?:percentual de gordura|gordura corporal|%\s*gordura|bf|pgc)[^\d]{0,25}(\d{1,2}[.,]\d{1,2})/i);
+    const bfClass = extrairTxt(/(?:classif[,.]?\s*do\s*%\s*de\s*gordura|classifica[çc][ãa]o\s*(?:do\s*)?%\s*gordura)[\s:|]+([A-Za-zÀ-ÿ\s]{3,25}?)(?=\s+(?:massa|peso|circ|dobra|somatório|\d))/i);
+    const massaGorda = extrairNum(/(?:massa de gordura|massa gordurosa)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
+    const massaMagra = extrairNum(/(?:massa livre de gordura|massa magra)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
+    const massaResidual = extrairNum(/(?:massa residual)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
+    const cmb = extrairNum(/(?:circ\.?\s*musc\.?\s*do\s*bra[çc]o|cmb)[^\d]{0,25}(\d{2}[.,]\d{1,2})/i);
+    const densidade = extrairNum(/(?:densidade corporal)[^\d]{0,25}(1[.,]\d{2,4})/i);
+    const somaDobras = extrairNum(/(?:somat[óo]rio de dobras)[^\d]{0,25}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+
+    // 7 Dobras cutâneas
+    const dTricipital = extrairNum(/(?:dobra tricipital)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dSubescapular = extrairNum(/(?:dobra subescapular)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dAxilar = extrairNum(/(?:dobra axilar m[ée]dia|dobra axilar)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dToracica = extrairNum(/(?:dobra tor[áa]cica|dobra peitoral)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dAbdominal = extrairNum(/(?:dobra abdominal)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dSuprailiaca = extrairNum(/(?:dobra suprail[íi]aca)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    const dCoxa = extrairNum(/(?:dobra da coxa|dobra coxa)[^\d]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)/i);
+
+    // Circunferências
+    const torax = extrairNum(/(?:circunfer[êe]ncia do t[óo]rax|t[óo]rax)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const ombro = extrairNum(/(?:circunfer[êe]ncia do ombro|ombro)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const cintura = extrairNum(/(?:circunfer[êe]ncia da cintura|cintura)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const quadril = extrairNum(/(?:circunfer[êe]ncia do quadril|quadril)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const abdomen = extrairNum(/(?:circunfer[êe]ncia do abd[ôo]men|abd[ôo]men)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const bracoEsq = extrairNum(/(?:bra[çc]o esq\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const bracoDir = extrairNum(/(?:bra[çc]o dir\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i)
+      || extrairNum(/(?:circunfer[êe]ncia do bra[çc]o|bra[çc]o)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const bracoEsqCont = extrairNum(/(?:bra[çc]o esq\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const bracoDirCont = extrairNum(/(?:bra[çc]o dir\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const coxaEsq = extrairNum(/(?:coxa esq|medial da coxa esq\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const coxaDir = extrairNum(/(?:coxa dir|medial da coxa dir\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i)
+      || extrairNum(/(?:coxa)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const pantEsq = extrairNum(/(?:panturrilha esq\.?)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const pantDir = extrairNum(/(?:panturrilha dir\.?)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i)
+      || extrairNum(/(?:panturrilha)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== null && val !== undefined && !Number.isNaN(val)) {
+        el.value = val;
+        return true;
+      }
+      return false;
+    };
+
+    let camposPreenchidos = 0;
+    [
+      ['e-peso', peso],
+      ['e-altura', altura],
+      ['e-bf', bf],
+      ['e-bf-class', bfClass],
+      ['e-massa-gorda', massaGorda],
+      ['e-massa-magra', massaMagra],
+      ['e-massa-residual', massaResidual],
+      ['e-cmb', cmb],
+      ['e-densidade', densidade],
+      ['e-soma-dobras', somaDobras],
+      ['e-dobra-tricipital', dTricipital],
+      ['e-dobra-subescapular', dSubescapular],
+      ['e-dobra-axilar', dAxilar],
+      ['e-dobra-toracica', dToracica],
+      ['e-dobra-abdominal', dAbdominal],
+      ['e-dobra-suprailiaca', dSuprailiaca],
+      ['e-dobra-coxa', dCoxa],
+      ['e-torax', torax],
+      ['e-ombro', ombro],
+      ['e-cintura', cintura],
+      ['e-quadril', quadril],
+      ['e-abdomen', abdomen],
+      ['e-braco', bracoDir],
+      ['e-braco-esq', bracoEsq],
+      ['e-braco-dir-cont', bracoDirCont],
+      ['e-braco-esq-cont', bracoEsqCont],
+      ['e-coxa', coxaDir],
+      ['e-coxa-esq', coxaEsq],
+      ['e-panturrilha', pantDir],
+      ['e-panturrilha-esq', pantEsq]
+    ].forEach(([id, v]) => {
+      if (setVal(id, v)) camposPreenchidos++;
+    });
+
+    if (altura && !db.perfil.altura) {
+      db.perfil.altura = altura;
+    }
+    const obsEl = document.getElementById('e-obs-avaliacao');
+    if (obsEl && !obsEl.value) {
+      obsEl.value = `Importado de PDF: ${file.name}`;
+    }
+
+    recalcularPreviewAvaliacao();
+
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#10b981; font-weight:700;">✓ PDF "${file.name}" importado! ${camposPreenchidos} campos preenchidos automaticamente.</span>`;
+    }
+    if (summaryEl) {
+      summaryEl.classList.add('visible');
+      summaryEl.innerHTML = `
+        <strong>📄 Leitura Concluída (${file.name}):</strong><br>
+        • Data: <strong>${dataIso}</strong> | Peso: <strong>${peso ?? '--'} kg</strong> | % Gordura: <strong>${bf ?? '--'}%</strong> | Massa Magra: <strong>${massaMagra ?? '--'} kg</strong><br>
+        • Cintura: <strong>${cintura ?? '--'} cm</strong> | Quadril: <strong>${quadril ?? '--'} cm</strong> | Somatório Dobras: <strong>${somaDobras ?? '--'} mm</strong><br>
+        <small class="text-muted">Revise se desejar e clique em <strong>"Salvar Avaliação & Sincronizar Plataforma"</strong> para gravar no histórico junto com o anexo PDF.</small>
+      `;
+    }
   } catch (err) {
-    statusEl.textContent = 'Erro ao ler PDF: ' + err.message;
+    if (statusEl) statusEl.textContent = 'Erro ao ler PDF: ' + err.message;
   }
 }
 
 async function registrarAvaliacao() {
-  const data = document.getElementById('e-data').value || new Date().toISOString().split('T')[0];
-  const peso = Number(document.getElementById('e-peso').value);
-  const bf = Number(document.getElementById('e-bf').value) || 0;
-  const cintura = Number(document.getElementById('e-cintura').value) || 0;
-  const quadril = Number(document.getElementById('e-quadril').value) || 0;
-  const braco = Number(document.getElementById('e-braco').value) || 0;
-  if (!peso) return alert('Preencha pelo menos o Peso (kg) para registrar a avaliação.');
+  const numVal = (id) => {
+    const v = parseFloat(document.getElementById(id)?.value);
+    return !isNaN(v) && v > 0 ? v : 0;
+  };
+  const strVal = (id) => (document.getElementById(id)?.value || '').trim();
+
+  const data = strVal('e-data') || new Date().toISOString().split('T')[0];
+  const origem = strVal('e-origem-tipo') || (pdfTempAvaliacao ? 'profissional' : 'casa');
+  const peso = numVal('e-peso');
+  const altura = numVal('e-altura') || Number(db.perfil.altura) || 0;
+  const pescoco = numVal('e-pescoco');
+  const cintura = numVal('e-cintura');
+  const abdomen = numVal('e-abdomen');
+  const quadril = numVal('e-quadril');
+  const torax = numVal('e-torax');
+  const ombro = numVal('e-ombro');
+
+  const braco = numVal('e-braco');
+  const bracoEsq = numVal('e-braco-esq');
+  const bracoDirCont = numVal('e-braco-dir-cont');
+  const bracoEsqCont = numVal('e-braco-esq-cont');
+  const coxa = numVal('e-coxa');
+  const coxaEsq = numVal('e-coxa-esq');
+  const panturrilha = numVal('e-panturrilha');
+  const panturrilhaEsq = numVal('e-panturrilha-esq');
+
+  let bf = numVal('e-bf');
+  if (!bf && altura > 0 && pescoco > 0 && cintura > 0) {
+    const bfCasa = calcularGorduraMarinhaEUA(db.perfil.sexo, altura, pescoco, cintura, quadril);
+    if (bfCasa) bf = bfCasa;
+  }
+
+  const bfClass = strVal('e-bf-class');
+  const massaGorda = numVal('e-massa-gorda') || (peso && bf ? Number((peso * (bf / 100)).toFixed(1)) : 0);
+  const massaMagra = numVal('e-massa-magra') || (peso && bf ? Number((peso - massaGorda).toFixed(1)) : 0);
+  const massaResidual = numVal('e-massa-residual');
+  const cmb = numVal('e-cmb');
+  const densidade = numVal('e-densidade');
+  const somaDobras = numVal('e-soma-dobras');
+  const obs = strVal('e-obs-avaliacao');
+
+  const dobras = {
+    tricipital: numVal('e-dobra-tricipital'),
+    subescapular: numVal('e-dobra-subescapular'),
+    axilar: numVal('e-dobra-axilar'),
+    toracica: numVal('e-dobra-toracica'),
+    abdominal: numVal('e-dobra-abdominal'),
+    suprailiaca: numVal('e-dobra-suprailiaca'),
+    coxa: numVal('e-dobra-coxa')
+  };
+
+  const temAlgumaMedida = peso || cintura || quadril || braco || abdomen || torax || coxa || bf || pdfTempAvaliacao;
+  if (!temAlgumaMedida) {
+    return alert('Preencha pelo menos o Peso ou uma medida corporal para registrar a avaliação.');
+  }
+
+  const pesoFinal = peso || (db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1].peso : 0);
+  if (altura > 0 && !db.perfil.altura) {
+    db.perfil.altura = altura;
+  }
 
   const fotosCopia = { ...fotosTempAvaliacao };
-  db.avaliacoes.push({ data, peso, bf, cintura, quadril, braco, fotos: fotosCopia });
+  const novaAvaliacao = {
+    data,
+    origem,
+    peso: pesoFinal,
+    altura,
+    pescoco,
+    bf,
+    bfClass,
+    massaMagra,
+    massaGorda,
+    massaResidual,
+    cmb,
+    densidade,
+    somaDobras,
+    cintura,
+    abdomen,
+    quadril,
+    torax,
+    ombro,
+    braco,
+    bracoEsq,
+    bracoDirCont,
+    bracoEsqCont,
+    coxa,
+    coxaEsq,
+    panturrilha,
+    panturrilhaEsq,
+    dobras,
+    obs,
+    pdfNome: pdfTempAvaliacao ? pdfTempAvaliacao.nome : '',
+    pdfDataUrl: pdfTempAvaliacao ? pdfTempAvaliacao.dataUrl : '',
+    fotos: fotosCopia
+  };
+
+  db.avaliacoes.push(novaAvaliacao);
+  db.avaliacoes.sort((a, b) => a.data.localeCompare(b.data));
 
   const mapaAngulos = { frente: 'Frente', dir: 'Lado Direito', esq: 'Lado Esquerdo', costas: 'Costas' };
   Object.entries(fotosCopia).forEach(([chave, b64]) => {
@@ -1157,24 +1610,26 @@ async function registrarAvaliacao() {
       db.galeria.unshift({
         data,
         angulo: mapaAngulos[chave] || chave,
-        peso,
+        peso: pesoFinal,
         foto: b64
       });
     }
   });
 
-  if (activeStudentId) {
+  if (activeStudentId && supabaseClient) {
     await supabaseClient.from('assessments').insert({
       student_id: activeStudentId,
       trainer_id: isPerfilGestor() ? currentProfile?.id : null,
-      weight: peso,
+      weight: pesoFinal,
       body_fat: bf,
-      notes: `Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm`,
+      notes: `[${origem.toUpperCase()}] Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm${obs ? ' | ' + obs : ''}`,
       recorded_at: data
     });
   }
 
+  // Limpa formulário e anexos temporários
   fotosTempAvaliacao = {};
+  pdfTempAvaliacao = null;
   ['frente', 'dir', 'esq', 'costas'].forEach(a => {
     const prev = document.getElementById('prev-' + a);
     const lbl = document.getElementById('lbl-' + a);
@@ -1186,15 +1641,50 @@ async function registrarAvaliacao() {
     if (galIn) galIn.value = '';
   });
 
-  document.getElementById('e-peso').value = '';
-  document.getElementById('e-bf').value = '';
-  document.getElementById('e-cintura').value = '';
-  document.getElementById('e-quadril').value = '';
-  document.getElementById('e-braco').value = '';
+  [
+    'e-peso', 'e-pescoco', 'e-cintura', 'e-abdomen', 'e-quadril', 'e-torax', 'e-ombro',
+    'e-braco', 'e-braco-esq', 'e-braco-dir-cont', 'e-braco-esq-cont',
+    'e-coxa', 'e-coxa-esq', 'e-panturrilha', 'e-panturrilha-esq',
+    'e-bf', 'e-bf-class', 'e-massa-magra', 'e-massa-gorda', 'e-massa-residual',
+    'e-cmb', 'e-densidade', 'e-soma-dobras',
+    'e-dobra-tricipital', 'e-dobra-subescapular', 'e-dobra-axilar',
+    'e-dobra-toracica', 'e-dobra-abdominal', 'e-dobra-suprailiaca', 'e-dobra-coxa',
+    'e-obs-avaliacao', 'e-pdf-file'
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
+  const statusPdf = document.getElementById('status-pdf');
+  const summaryPdf = document.getElementById('ai-extract-summary');
+  if (statusPdf) statusPdf.textContent = 'Nenhum PDF selecionado ainda. Opcional para medições feitas em casa.';
+  if (summaryPdf) {
+    summaryPdf.classList.remove('visible');
+    summaryPdf.innerHTML = '';
+  }
 
   ganharXP(100);
+  carregarFormularioPerfil();
   atualizarTudo();
-  alert('Avaliação e fotos salvas na nuvem e sincronizadas com a galeria 360°!');
+  alert('Avaliação salva e sincronizada com Dashboard, Comparativos, Dieta e IA!');
+}
+
+function abrirPdfAnexoAvaliacao(idx) {
+  const av = db.avaliacoes[idx];
+  if (!av || !av.pdfDataUrl) {
+    return alert('Este documento PDF foi processado localmente (arquivo acima de 2,5 MB) e seus dados numéricos já estão salvos nesta avaliação.');
+  }
+  const win = window.open();
+  if (win) {
+    win.document.write(`<iframe src="${av.pdfDataUrl}" style="width:100%; height:100vh; border:none;"></iframe>`);
+  }
+}
+
+function excluirAvaliacao(idx) {
+  if (!confirm('Deseja excluir esta avaliação do histórico?')) return;
+  db.avaliacoes.splice(idx, 1);
+  salvarDB();
+  atualizarTudo();
 }
 
 function renderizarAvaliacoes() {
@@ -1205,8 +1695,10 @@ function renderizarAvaliacoes() {
     document.getElementById('calc-tmb').textContent = '-- kcal';
     document.getElementById('calc-gasto').textContent = '-- kcal';
     document.getElementById('calc-imc-status').textContent = '--';
+    const sugEl = document.getElementById('calc-macros-sugestao');
+    if (sugEl) sugEl.textContent = '--';
     document.getElementById('historico-avaliacoes').innerHTML =
-      '<tr><td colspan="8" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
+      '<tr><td colspan="9" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
     const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
     if (sel1 && sel2) {
       sel1.innerHTML = '<option value="">Sem avaliações</option>';
@@ -1222,10 +1714,12 @@ function renderizarAvaliacoes() {
   }
 
   const u = db.avaliacoes[db.avaliacoes.length - 1];
-  if (altM > 0 && db.perfil.idade) {
+  const altEfetiva = u.altura ? Number(u.altura) / 100 : altM;
+
+  if (altEfetiva > 0 && db.perfil.idade) {
     const tmb = db.perfil.sexo === 'masculino'
-      ? (10 * u.peso) + (6.25 * Number(db.perfil.altura)) - (5 * Number(db.perfil.idade)) + 5
-      : (10 * u.peso) + (6.25 * Number(db.perfil.altura)) - (5 * Number(db.perfil.idade)) - 161;
+      ? (10 * u.peso) + (6.25 * (altEfetiva * 100)) - (5 * Number(db.perfil.idade)) + 5
+      : (10 * u.peso) + (6.25 * (altEfetiva * 100)) - (5 * Number(db.perfil.idade)) - 161;
     document.getElementById('calc-tmb').textContent = `${Math.round(tmb)} kcal`;
     document.getElementById('calc-gasto').textContent = `${Math.round(tmb * 1.55)} kcal`;
   } else {
@@ -1233,28 +1727,50 @@ function renderizarAvaliacoes() {
     document.getElementById('calc-gasto').textContent = '-- kcal';
   }
 
-  if (altM > 0) {
-    const imc = u.peso / (altM * altM);
-    document.getElementById('calc-imc-status').textContent = `${imc.toFixed(1)} (${imc < 25 ? 'Normal' : 'Sobrepeso'})`;
+  if (altEfetiva > 0) {
+    const imc = u.peso / (altEfetiva * altEfetiva);
+    document.getElementById('calc-imc-status').textContent = `${imc.toFixed(1)} (${classificarIMC(imc)})`;
   } else {
     document.getElementById('calc-imc-status').textContent = '--';
   }
 
-  document.getElementById('historico-avaliacoes').innerHTML = [...db.avaliacoes].reverse().map(av => {
-    const qtdFotos = av.fotos ? Object.keys(av.fotos).filter(k => av.fotos[k]).length : 0;
-    return `
-      <tr>
-        <td>${av.data}</td>
-        <td>${av.peso.toFixed(1)} kg</td>
-        <td>${av.bf ? av.bf.toFixed(1) + '%' : '--'}</td>
-        <td>${av.bf ? (av.peso * (1 - av.bf / 100)).toFixed(1) + ' kg' : '--'}</td>
-        <td>${altM > 0 ? (av.peso / (altM * altM)).toFixed(1) : '--'}</td>
-        <td>${av.cintura ? av.cintura + ' cm' : '--'}</td>
-        <td>${av.cintura && av.quadril ? (av.cintura / av.quadril).toFixed(2) : '--'}</td>
-        <td>${qtdFotos} foto(s)</td>
-      </tr>
-    `;
-  }).join('');
+  const sugEl = document.getElementById('calc-macros-sugestao');
+  if (sugEl && u.peso > 0) {
+    sugEl.textContent = `${Math.round(u.peso * 2.0)}g Prot • ${Math.round(u.peso * 35)}ml`;
+  }
+
+  document.getElementById('historico-avaliacoes').innerHTML = db.avaliacoes
+    .map((av, idx) => ({ av, idx }))
+    .reverse()
+    .map(({ av, idx }) => {
+      const qtdFotos = av.fotos ? Object.keys(av.fotos).filter(k => av.fotos[k]).length : 0;
+      const mMagra = av.massaMagra || (av.bf ? Number((av.peso * (1 - av.bf / 100)).toFixed(1)) : 0);
+      const aM = av.altura ? Number(av.altura) / 100 : altEfetiva;
+      const badgeOrigem = av.origem === 'profissional' || av.pdfNome
+        ? '<span class="badge-emerald">🩺 Profissional/PDF</span>'
+        : '<span class="badge-emerald">🏠 Casa</span>';
+      const pdfLink = av.pdfNome
+        ? `<button type="button" class="pdf-attachment-badge" onclick="abrirPdfAnexoAvaliacao(${idx})" title="${av.pdfNome}">📄 PDF</button>`
+        : '';
+
+      return `
+        <tr>
+          <td>${av.data}</td>
+          <td>${badgeOrigem}</td>
+          <td><strong>${av.peso.toFixed(1)} kg</strong></td>
+          <td>${av.bf ? av.bf.toFixed(1) + '%' : '--'}</td>
+          <td>${mMagra ? mMagra.toFixed(1) + ' kg' : '--'}</td>
+          <td>${aM > 0 ? (av.peso / (aM * aM)).toFixed(1) : '--'}</td>
+          <td>${av.cintura ? av.cintura + ' cm' : '--'}</td>
+          <td>${av.cintura && av.quadril ? (av.cintura / av.quadril).toFixed(2) : '--'}</td>
+          <td style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span>${qtdFotos} foto(s)</span>
+            ${pdfLink}
+            <button type="button" class="btn-danger-sm" onclick="excluirAvaliacao(${idx})">✕</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
 
   const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
   if (sel1 && sel2) {
@@ -1276,7 +1792,9 @@ function gerarComparativo() {
 
   const diffP = (av2.peso - av1.peso).toFixed(1);
   const diffBf = (av2.bf - av1.bf).toFixed(1);
-  const diffMm = ((av2.peso * (1 - av2.bf / 100)) - (av1.peso * (1 - av1.bf / 100))).toFixed(1);
+  const mm1 = av1.massaMagra || (av1.bf ? av1.peso * (1 - av1.bf / 100) : 0);
+  const mm2 = av2.massaMagra || (av2.bf ? av2.peso * (1 - av2.bf / 100) : 0);
+  const diffMm = (mm2 - mm1).toFixed(1);
   const diffC = (av2.cintura - av1.cintura).toFixed(1);
 
   const printSub = document.getElementById('print-comp-subtitle');
@@ -1347,8 +1865,8 @@ function compartilharComparativoWhatsApp() {
   const av2 = db.avaliacoes[Number(document.getElementById('comp-av2').value)] || db.avaliacoes[db.avaliacoes.length - 1];
   const diffP = (av2.peso - av1.peso).toFixed(1);
   const diffBf = (av2.bf - av1.bf).toFixed(1);
-  const mm1 = av1.bf ? (av1.peso * (1 - av1.bf / 100)) : 0;
-  const mm2 = av2.bf ? (av2.peso * (1 - av2.bf / 100)) : 0;
+  const mm1 = av1.massaMagra || (av1.bf ? av1.peso * (1 - av1.bf / 100) : 0);
+  const mm2 = av2.massaMagra || (av2.bf ? av2.peso * (1 - av2.bf / 100) : 0);
   const diffMm = (mm2 - mm1).toFixed(1);
   const diffC = (av2.cintura - av1.cintura).toFixed(1);
   const fmtSinal = (val, un) => `${Number(val) > 0 ? '+' : ''}${val} ${un}`;
@@ -1395,7 +1913,7 @@ function imprimirComparativoPDF() {
 
 function compartilharRelatorioWhatsApp() {
   const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
-  const mm = u && u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--';
+  const mm = u ? (u.massaMagra ? u.massaMagra.toFixed(1) + ' kg' : (u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--')) : '--';
   const msg = [
     `*V3 FITNESS — RELATÓRIO DE ACOMPANHAMENTO* 📋`,
     `👤 *Atleta:* ${db.perfil.nome}`,
@@ -1503,11 +2021,15 @@ function renderizarAnalitico(dias = 365) {
 function coletarResumoDadosParaIA() {
   const avs = (db.avaliacoes || []).map(a => ({
     data: a.data,
+    origem: a.origem || 'casa',
     peso: a.peso,
     bf: a.bf,
+    massaMagra: a.massaMagra,
     cintura: a.cintura,
+    abdomen: a.abdomen,
     quadril: a.quadril,
     braco: a.braco,
+    somaDobras: a.somaDobras,
     qtdFotos: a.fotos ? Object.keys(a.fotos).filter(k => a.fotos[k]).length : 0
   }));
   const treinos = (db.treinos || []).map(t => ({
@@ -1729,9 +2251,6 @@ function gerarAnaliseIA() {
           • <strong>Aderência Nutricional:</strong> Consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt || 150}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
           • <strong>Volume de Treino:</strong> ${db.historicoTreinos.length} sessões de força concluídas e ${totalKm} km acumulados na corrida.
         </div>
-        <button type="button" class="btn-concluir" style="width:auto; padding:10px 16px;" onclick="executarDiagnosticoIA()" ${carregandoDiagnosticoIA ? 'disabled' : ''}>
-          ${diag ? '🔄 Atualizar Diagnóstico Real com IA' : '🧠 Gerar Diagnóstico Completo com IA'}
-        </button>
       </div>
       ${blocoDiagnostico}
     `;
@@ -1831,12 +2350,14 @@ function adicionarEventoCalendario() {
   const dataEl = document.getElementById('cal-data');
   const horaEl = document.getElementById('cal-hora');
   const tipoEl = document.getElementById('cal-tipo');
+  const localEl = document.getElementById('cal-local');
   const tituloEl = document.getElementById('cal-titulo');
   const obsEl = document.getElementById('cal-obs');
 
   const data = dataEl ? dataEl.value : '';
   const hora = horaEl ? horaEl.value : '';
   const tipo = tipoEl ? tipoEl.value : 'Treino';
+  const local = localEl ? localEl.value : 'Presencial';
   const titulo = tituloEl ? tituloEl.value.trim() : '';
   const obs = obsEl ? obsEl.value.trim() : '';
 
@@ -1848,6 +2369,7 @@ function adicionarEventoCalendario() {
     data,
     hora,
     tipo,
+    local,
     titulo,
     obs,
     concluido: false
@@ -1861,7 +2383,6 @@ function adicionarEventoCalendario() {
 
   salvarDB();
   if (tituloEl) tituloEl.value = '';
-  if (horaEl) horaEl.value = '';
   if (obsEl) obsEl.value = '';
   renderizarCalendario();
 }
@@ -1885,267 +2406,43 @@ function excluirEventoCalendario(idx) {
   renderizarCalendario();
 }
 
+function enviarAgendaWhatsApp() {
+  const pendentes = (db.calendario || []).filter(ev => !ev.concluido);
+  if (pendentes.length === 0) {
+    return alert('Não há compromissos pendentes na agenda para enviar.');
+  }
+  const linhas = [
+    `*V3 FITNESS — AGENDA DO ATLETA* 📅`,
+    `👤 *Atleta:* ${db.perfil.nome}`,
+    ``,
+    ...pendentes.slice(0, 12).map(ev =>
+      `• *${ev.data}${ev.hora ? ' às ' + ev.hora : ''}* — ${ev.tipo}: ${ev.titulo}${ev.local ? ' (' + ev.local + ')' : ''}`
+    ),
+    ``,
+    `_Enviado via V3 Fitness_`
+  ];
+  abrirLinkWhatsApp(linhas.join('\n'));
+}
+
 function renderizarCalendario() {
+  const todos = Array.isArray(db.calendario) ? db.calendario : [];
+  const pendentes = todos.filter(e => !e.concluido);
+  const concluidos = todos.filter(e => e.concluido);
+
+  const agTotal = document.getElementById('ag-total');
+  const agPend = document.getElementById('ag-pendentes');
+  const agConc = document.getElementById('ag-concluidos');
+  const agProx = document.getElementById('ag-proximo');
+
+  if (agTotal) agTotal.textContent = todos.length;
+  if (agPend) agPend.textContent = pendentes.length;
+  if (agConc) agConc.textContent = concluidos.length;
+  if (agProx) {
+    agProx.textContent = pendentes.length > 0
+      ? `${pendentes[0].data} • ${pendentes[0].titulo}`
+      : 'Nenhum pendente';
+  }
+
   const el = document.getElementById('lista-calendario');
   if (!el) return;
-  const hojeStr = new Date().toISOString().split('T')[0];
-
-  el.innerHTML = db.calendario && db.calendario.length
-    ? db.calendario.map((ev, i) => {
-        const atrasado = !ev.concluido && ev.data < hojeStr;
-        const dataFormatada = ev.hora ? `${ev.data} • ${ev.hora}` : ev.data;
-        const statusTxt = ev.concluido
-          ? '✅ Concluído'
-          : atrasado
-            ? '⚠️ Pendente'
-            : '⏳ Planejado';
-        return `
-          <tr>
-            <td>${dataFormatada}</td>
-            <td>${ev.tipo}</td>
-            <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">
-              <strong>${ev.titulo}</strong>
-              ${ev.obs ? `<div class="text-muted" style="font-size:12px;">${ev.obs}</div>` : ''}
-            </td>
-            <td>${statusTxt}</td>
-            <td style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn-outline" onclick="alternarEventoCalendario(${i})">${ev.concluido ? 'Reabrir' : 'Concluir'}</button>
-              <button class="btn-danger-sm" onclick="excluirEventoCalendario(${i})">✕</button>
-            </td>
-          </tr>
-        `;
-      }).join('')
-    : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma atividade agendada.</td></tr>';
-}
-
-// ================= GAMIFICAÇÃO, RELATÓRIO & PERFIL =================
-function renderizarGamificacao() {
-  const nivel = Math.floor(db.xp / 200) + 1;
-  document.getElementById('side-nivel').textContent = `Nível ${nivel}`;
-  document.getElementById('side-xp').textContent = `${db.xp} XP`;
-  document.getElementById('side-xp-bar').style.width = `${((db.xp % 200) / 200) * 100}%`;
-
-  const conquistas = [
-    { nome: 'Primeiro Treino', desc: 'Registrou sua primeira sessão', ok: db.historicoTreinos.length >= 1 },
-    { nome: 'Corredor Ativo', desc: 'Completou 1 corrida', ok: db.corridas.length >= 1 },
-    { nome: 'Evolução Visual', desc: 'Publicou foto na galeria', ok: db.galeria.length >= 1 },
-    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: db.aguaHoje >= (Number(db.perfil.metaAgua) || 2500) },
-    { nome: 'Avaliação em Dia', desc: '2+ avaliações registradas', ok: db.avaliacoes.length >= 2 },
-    { nome: 'Atleta Elite V3', desc: 'Alcançou 500 XP', ok: db.xp >= 500 }
-  ];
-
-  document.getElementById('g-nivel').textContent = `Nível ${nivel}`;
-  document.getElementById('g-xp').textContent = `${db.xp} XP`;
-  document.getElementById('g-medalhas-qtd').textContent = `${conquistas.filter(c => c.ok).length} / 6`;
-  document.getElementById('grid-conquistas').innerHTML = conquistas.map(c => `
-    <div class="card medalha-card ${c.ok ? 'desbloqueada' : ''}">
-      <span class="badge-emerald">${c.ok ? '🏆 CONQUISTADA' : '🔒 BLOQUEADA'}</span>
-      <h3 style="margin-top:8px;">${c.nome}</h3><p class="text-muted">${c.desc}</p>
-    </div>
-  `).join('');
-}
-
-function renderizarRelatorio() {
-  const el = document.getElementById('folha-impressao');
-  if (!el) return;
-  const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
-  const mMagra = u && u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--';
-  el.innerHTML = `
-    <h2>V3 FITNESS — RELATÓRIO OFICIAL DE ACOMPANHAMENTO</h2>
-    <p><strong>Atleta:</strong> ${db.perfil.nome} | <strong>Altura:</strong> ${db.perfil.altura ? db.perfil.altura + ' cm' : '--'} | <strong>Objetivo:</strong> ${db.perfil.objetivos || '-'}</p>
-    <table><tr><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>Cintura</th><th>XP Acumulado</th></tr>
-    <tr>
-      <td>${u ? u.peso.toFixed(1) + ' kg' : '--'}</td>
-      <td>${u && u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
-      <td>${mMagra}</td>
-      <td>${u && u.cintura ? u.cintura + ' cm' : '--'}</td>
-      <td>${db.xp} XP</td>
-    </tr></table>
-  `;
-}
-
-function carregarFormularioPerfil() {
-  const p = db.perfil;
-  document.getElementById('p-nome').value = p.nome || '';
-  document.getElementById('p-sexo').value = p.sexo || 'masculino';
-  document.getElementById('p-idade').value = p.idade || '';
-  document.getElementById('p-telefone').value = p.telefone || '';
-  document.getElementById('p-altura').value = p.altura || '';
-  document.getElementById('p-meta-peso').value = p.metaPeso || '';
-  document.getElementById('p-meta-agua').value = p.metaAgua || 2500;
-  document.getElementById('p-meta-prot').value = p.metaProt || 150;
-  document.getElementById('p-meta-cal').value = p.metaCal || 2200;
-  document.getElementById('p-evento-nome').value = p.eventoNome || 'Meu Objetivo';
-  document.getElementById('p-evento-data').value = p.eventoData || '2026-12-31';
-  document.getElementById('p-objetivos').value = p.objetivos || '';
-  document.getElementById('p-lesoes').value = p.lesoes || '';
-  document.getElementById('p-restricoes').value = p.restricoes || '';
-  document.getElementById('p-rotina').value = p.rotina || '';
-}
-
-async function salvarPerfil() {
-  db.perfil = {
-    ...db.perfil,
-    nome: document.getElementById('p-nome').value || 'Atleta V3',
-    sexo: document.getElementById('p-sexo').value,
-    idade: document.getElementById('p-idade').value ? Number(document.getElementById('p-idade').value) : '',
-    telefone: document.getElementById('p-telefone').value,
-    altura: document.getElementById('p-altura').value ? Number(document.getElementById('p-altura').value) : '',
-    metaPeso: document.getElementById('p-meta-peso').value ? Number(document.getElementById('p-meta-peso').value) : '',
-    metaAgua: Number(document.getElementById('p-meta-agua').value) || 2500,
-    metaProt: Number(document.getElementById('p-meta-prot').value) || 150,
-    metaCal: Number(document.getElementById('p-meta-cal').value) || 2200,
-    eventoNome: document.getElementById('p-evento-nome').value || 'Meu Objetivo',
-    eventoData: document.getElementById('p-evento-data').value || '2026-12-31',
-    objetivos: document.getElementById('p-objetivos').value,
-    lesoes: document.getElementById('p-lesoes').value,
-    restricoes: document.getElementById('p-restricoes').value,
-    rotina: document.getElementById('p-rotina').value
-  };
-  if (activeStudentId) {
-    await supabaseClient.from('profiles').update({ full_name: db.perfil.nome }).eq('id', activeStudentId);
-  }
-  salvarDB();
-  atualizarTudo();
-  alert('Perfil salvo na nuvem com sucesso!');
-}
-
-function exportarBackup() {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `v3-fitness-backup-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.json`;
-  a.click();
-}
-
-function importarBackup(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      const parsed = JSON.parse(e.target.result);
-      if (!parsed.perfil || !Array.isArray(parsed.avaliacoes)) return alert('Arquivo de backup inválido.');
-      db = parsed;
-      salvarDB();
-      carregarFormularioPerfil();
-      atualizarTudo();
-      alert('Backup restaurado e sincronizado com o Supabase!');
-    } catch (err) {
-      alert('Erro ao ler arquivo JSON: ' + err.message);
-    }
-  };
-  reader.readAsText(file);
-}
-
-// ================= ATUALIZAÇÃO GERAL & GRÁFICOS =================
-function atualizarTudo() {
-  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
-  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
-  const ant = temAv && db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
-  const altM = db.perfil.altura ? Number(db.perfil.altura) / 100 : 0;
-
-  const avatarUrl = db.perfil.foto || `https://ui-avatars.com/api/?name=${encodeURIComponent(db.perfil.nome)}&background=10b981&color=fff`;
-  document.getElementById('header-avatar').src = avatarUrl;
-  document.getElementById('perfil-preview-foto').src = avatarUrl;
-  document.getElementById('header-nome-usuario').textContent = db.perfil.nome;
-
-  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Meu Objetivo';
-  document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
-  const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
-  document.getElementById('dash-dias-restantes').textContent = dias;
-  document.getElementById('d-meta-peso').textContent = db.perfil.metaPeso ? `${Number(db.perfil.metaPeso).toFixed(1)} kg` : '-- kg';
-
-  let mGorda = 0;
-  let mMagra = 0;
-
-  if (temAv) {
-    mGorda = u.bf ? u.peso * (u.bf / 100) : 0;
-    mMagra = u.bf ? u.peso - mGorda : 0;
-    const imc = altM > 0 ? u.peso / (altM * altM) : 0;
-    const rcq = u.cintura && u.quadril ? (u.cintura / u.quadril) : 0;
-
-    document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
-    const diffPeso = u.peso - ant.peso;
-    document.getElementById('d-diff-peso').textContent = diffPeso !== 0 ? `${diffPeso > 0 ? '+' : ''}${diffPeso.toFixed(1)} kg vs anterior` : 'Base inicial';
-    document.getElementById('d-bf').textContent = u.bf ? `${u.bf.toFixed(1)} %` : '-- %';
-    document.getElementById('d-magra').textContent = u.bf ? `${mMagra.toFixed(1)} kg` : '-- kg';
-    document.getElementById('d-gorda').textContent = u.bf ? `${mGorda.toFixed(1)} kg` : '-- kg';
-    document.getElementById('d-imc').textContent = imc > 0 ? imc.toFixed(1) : '--';
-    document.getElementById('d-cintura').textContent = u.cintura ? `${u.cintura} cm` : '-- cm';
-    document.getElementById('d-rcq').textContent = rcq > 0 ? rcq.toFixed(2) : '--';
-  } else {
-    document.getElementById('d-peso').textContent = '-- kg';
-    document.getElementById('d-diff-peso').textContent = 'Sem avaliação registrada';
-    document.getElementById('d-bf').textContent = '-- %';
-    document.getElementById('d-magra').textContent = '-- kg';
-    document.getElementById('d-gorda').textContent = '-- kg';
-    document.getElementById('d-imc').textContent = '--';
-    document.getElementById('d-cintura').textContent = '-- cm';
-    document.getElementById('d-rcq').textContent = '--';
-  }
-
-  document.getElementById('d-treinos').textContent = db.historicoTreinos.length;
-  document.getElementById('d-km').textContent = `${db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1)} km`;
-  document.getElementById('d-agua').textContent = `${db.aguaHoje} ml`;
-  document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} g`;
-
-  const isLight = document.body.classList.contains('light-theme');
-  const tickColor = isLight ? '#475569' : '#a1a1aa';
-  const legendColor = isLight ? '#1e293b' : '#e4e4e7';
-  const fatSliceColor = isLight ? '#cbd5e1' : '#27272a';
-
-  const ctxPeso = document.getElementById('graficoPeso');
-  if (ctxPeso) {
-    if (chartPeso) chartPeso.destroy();
-    chartPeso = new Chart(ctxPeso, {
-      type: 'line',
-      data: {
-        labels: db.avaliacoes.map(a => a.data),
-        datasets: [{
-          label: 'Peso (kg)',
-          data: db.avaliacoes.map(a => a.peso),
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16,185,129,0.15)',
-          fill: true,
-          tension: 0.35
-        }]
-      },
-      options: {
-        plugins: { legend: { display: false } },
-        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
-      }
-    });
-  }
-
-  const ctxComp = document.getElementById('graficoComposicao');
-  if (ctxComp) {
-    if (chartComp) chartComp.destroy();
-    chartComp = new Chart(ctxComp, {
-      type: 'doughnut',
-      data: {
-        labels: ['Massa Magra (kg)', 'Massa Gorda (kg)'],
-        datasets: [{
-          data: [Number(mMagra.toFixed(1)), Number(mGorda.toFixed(1))],
-          backgroundColor: ['#10b981', fatSliceColor],
-          borderWidth: 0
-        }]
-      },
-      options: { plugins: { legend: { labels: { color: legendColor } } } }
-    });
-  }
-
-  renderizarAvaliacoes();
-  renderizarTreinos();
-  renderizarCorridas();
-  renderizarAlimentacao();
-  renderizarGaleria();
-  renderizarAnalitico();
-  renderizarCalendario();
-  renderizarGamificacao();
-  gerarAnaliseIA();
-  renderizarAlunos();
-  renderizarRelatorio();
-}
-
-verificarSessao();
+  const filtroStatus = document.getElementById('cal-filtro-
