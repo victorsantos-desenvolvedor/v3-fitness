@@ -1,6 +1,6 @@
 /* ==========================================================================
    V3 FITNESS • ERP FITNESS ENTERPRISE
-   Folha de Estilos Oficial (Identidade Visual, Layout, Temas & Responsividade)
+   Folha de Estilos Oficial (Identidade Visual, Login Wallpaper, Temas & Mobile)
    ========================================================================== */
 
 :root {
@@ -25,7 +25,7 @@
   --v3-radius-md: 12px;
   --v3-radius-lg: 18px;
   --v3-shadow-card: 0 8px 28px rgba(0, 0, 0, 0.28);
-  --v3-shadow-glow: 0 0 32px rgba(0, 210, 211, 0.12);
+  --v3-shadow-glow: 0 0 36px rgba(0, 210, 211, 0.16);
 }
 
 * {
@@ -63,7 +63,7 @@ body {
 }
 
 /* ==========================================================================
-   1. TELA DE LOGIN & AUTENTICAÇÃO (COM LOGO OFICIAL + GOOGLE OAUTH)
+   1. TELA DE LOGIN & AUTENTICAÇÃO (PAPEL DE PAREDE OFICIAL + GOOGLE OAUTH)
    ========================================================================== */
 .auth-wrapper {
   min-height: 100vh;
@@ -73,53 +73,39 @@ body {
   padding: 24px 16px;
   position: relative;
   overflow: hidden;
-  background-color: #050808;
+  background-color: #060b0b;
   background-image:
-    radial-gradient(circle at 18% 20%, rgba(0, 210, 211, 0.16) 0%, transparent 42%),
-    radial-gradient(circle at 82% 80%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
-    radial-gradient(circle at 50% 0%, var(--v3-petrol) 0%, #060909 72%);
+    linear-gradient(180deg, rgba(4, 12, 12, 0.28) 0%, rgba(4, 12, 12, 0.48) 100%),
+    url('login-bg.jpg'),
+    radial-gradient(circle at 20% 50%, rgba(0, 210, 211, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 50% 0%, var(--v3-petrol) 0%, #060909 75%);
+  background-size: cover, cover, cover, cover;
+  background-position: center center, center center, center center, center center;
+  background-repeat: no-repeat;
 }
 
-/* Arte geométrica minimalista de fundo da V3 Fitness */
+/* Vinheta sutil nas bordas para destacar o card central sem esconder a arte lateral */
 .auth-wrapper::before {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.35;
-  background-image:
-    linear-gradient(rgba(0, 210, 211, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 210, 211, 0.06) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at center, black 35%, transparent 80%);
-  -webkit-mask-image: radial-gradient(ellipse at center, black 35%, transparent 80%);
-}
-
-/* Camada opcional para imagem temática de fundo personalizada */
-.auth-bg-art {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  opacity: 0.22;
-  filter: contrast(1.08) saturate(1.1);
-  pointer-events: none;
-  z-index: 0;
+  background: radial-gradient(circle at center, rgba(5, 10, 10, 0.12) 0%, rgba(3, 7, 7, 0.55) 100%);
+  z-index: 1;
 }
 
 .auth-card {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 430px;
-  background: rgba(14, 18, 19, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(0, 210, 211, 0.22);
+  max-width: 425px;
+  background: rgba(13, 17, 18, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 210, 211, 0.28);
   border-radius: var(--v3-radius-lg);
-  padding: 28px 30px 30px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), var(--v3-shadow-glow);
+  padding: 26px 28px 28px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), var(--v3-shadow-glow);
 }
 
 .auth-topbar {
@@ -127,14 +113,15 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 14px;
+  gap: 8px;
 }
 
 .auth-security-pill {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--v3-cyan);
-  background: rgba(0, 210, 211, 0.1);
-  border: 1px solid rgba(0, 210, 211, 0.28);
+  background: rgba(7, 59, 58, 0.65);
+  border: 1px solid rgba(0, 210, 211, 0.35);
   padding: 4px 10px;
   border-radius: 999px;
   letter-spacing: 0.3px;
@@ -142,30 +129,30 @@ body {
 
 .auth-logo {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
-/* Container da Logo Oficial V3 Fitness */
+/* Moldura da Logo Oficial V3 Fitness no topo do card de login */
 .auth-logo-frame {
-  width: 116px;
-  height: 116px;
-  margin: 0 auto 14px;
-  border-radius: 22px;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 12px;
+  border-radius: 20px;
   background: var(--v3-petrol);
-  border: 2px solid rgba(0, 210, 211, 0.38);
-  box-shadow: 0 12px 30px rgba(7, 59, 58, 0.65);
+  border: 2px solid rgba(0, 210, 211, 0.45);
+  box-shadow: 0 12px 28px rgba(4, 24, 23, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 6px;
+  padding: 4px;
 }
 
 .auth-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 16px;
+  border-radius: 14px;
   display: block;
 }
 
@@ -197,7 +184,8 @@ body {
 
 .auth-logo p {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: #cbd5e1;
 }
 
 /* Botão de Acesso com Conta Google */
@@ -216,13 +204,13 @@ body {
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 .btn-google:hover {
   background: #f8fafc;
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(0, 210, 211, 0.18);
+  box-shadow: 0 8px 22px rgba(0, 210, 211, 0.25);
 }
 
 .btn-google:active {
@@ -239,9 +227,10 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 16px 0;
-  color: var(--v3-text-subtle);
-  font-size: 11.5px;
+  margin: 15px 0;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.8px;
 }
@@ -251,7 +240,7 @@ body {
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .auth-tabs {
@@ -286,8 +275,18 @@ body {
   display: block;
   font-size: 12px;
   font-weight: 600;
-  color: var(--v3-text-muted);
+  color: #cbd5e1;
   margin-bottom: 5px;
+}
+
+.auth-card input {
+  background-color: rgba(9, 12, 13, 0.85);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.auth-card input:focus {
+  border-color: var(--v3-cyan);
+  background-color: rgba(9, 12, 13, 0.96);
 }
 
 .auth-feedback-box {
@@ -359,10 +358,10 @@ body {
 }
 
 .logo-icon-sm {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   background: var(--v3-petrol);
-  border: 1px solid rgba(0, 210, 211, 0.45);
+  border: 1px solid rgba(0, 210, 211, 0.5);
   color: var(--v3-cyan);
   font-weight: 900;
   border-radius: 10px;
@@ -371,12 +370,14 @@ body {
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
+  padding: 2px;
 }
 
 .logo-icon-sm img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  border-radius: 7px;
 }
 
 .logo h2 {
@@ -771,7 +772,7 @@ body {
 }
 
 /* ==========================================================================
-   5. AVALIAÇÃO FÍSICA, LEITOR DE PDF COM IA & SINCRONIZAÇÃO
+   5. AVALIAÇÃO FÍSICA (MODO CASA + MODO NUTRICIONISTA / PDF COM IA)
    ========================================================================== */
 .pdf-import-box {
   display: flex;
@@ -857,6 +858,31 @@ body {
   background: rgba(16, 185, 129, 0.14);
   color: var(--v3-emerald);
   border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.mode-switch-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.mode-pill-btn {
+  background: var(--v3-surface-2);
+  border: 1px solid var(--v3-border-strong);
+  color: var(--v3-text-muted);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mode-pill-btn.active {
+  background: rgba(0, 210, 211, 0.16);
+  border-color: var(--v3-cyan);
+  color: var(--v3-cyan);
 }
 
 .assessment-subgrid {
@@ -1470,21 +1496,20 @@ body.light-theme {
 body.light-theme .auth-wrapper {
   background-color: #e2e8f0 !important;
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(0, 210, 211, 0.22) 0%, transparent 45%),
-    radial-gradient(circle at 80% 80%, rgba(7, 59, 58, 0.14) 0%, transparent 50%),
-    linear-gradient(135deg, #e2e8f0 0%, #f8fafc 100%) !important;
+    linear-gradient(180deg, rgba(241, 245, 249, 0.72) 0%, rgba(226, 232, 240, 0.85) 100%),
+    url('login-bg.jpg') !important;
+  background-size: cover, cover !important;
+  background-position: center center, center center !important;
 }
 
 body.light-theme .auth-wrapper::before {
-  background-image:
-    linear-gradient(rgba(7, 59, 58, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(7, 59, 58, 0.06) 1px, transparent 1px);
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.25) 0%, rgba(226, 232, 240, 0.65) 100%);
 }
 
 body.light-theme .auth-card {
   background: rgba(255, 255, 255, 0.94) !important;
   border-color: #cbd5e1 !important;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14) !important;
 }
 
 body.light-theme .auth-logo h2 {
@@ -1493,6 +1518,10 @@ body.light-theme .auth-logo h2 {
 
 body.light-theme .auth-logo h2 span {
   color: #0891b2 !important;
+}
+
+body.light-theme .auth-logo p {
+  color: #475569 !important;
 }
 
 body.light-theme .auth-security-pill {
@@ -1590,10 +1619,17 @@ body.light-theme .btn-media-cam {
 body.light-theme .btn-gal-trigger,
 body.light-theme .btn-media-pick,
 body.light-theme .btn-outline,
-body.light-theme .v360-angle-btn {
+body.light-theme .v360-angle-btn,
+body.light-theme .mode-pill-btn {
   background: #ffffff !important;
   color: #1e293b !important;
   border-color: #cbd5e1 !important;
+}
+
+body.light-theme .mode-pill-btn.active {
+  background: #ecfeff !important;
+  border-color: #0891b2 !important;
+  color: #073b3a !important;
 }
 
 body.light-theme .btn-outline:hover,
