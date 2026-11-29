@@ -1155,6 +1155,156 @@
         font-size: 20px !important;
       }
     }
+
+    /* ================= ADIÇÕES: EDIÇÃO DIRETA, ACENTUAÇÃO AUTOMÁTICA & AUDITORIA ================= */
+    .editable-card {
+      position: relative;
+      cursor: pointer;
+      transition: border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .editable-card::after {
+      content: "✏️";
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      font-size: 11px;
+      opacity: 0.45;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+    }
+
+    .editable-card:hover::after {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+
+    .editable-card:hover {
+      border-color: rgba(0, 210, 211, 0.55) !important;
+      box-shadow: 0 4px 16px rgba(0, 210, 211, 0.12);
+    }
+
+    .edit-mode-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fbbf24;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .edit-mode-banner.visible {
+      display: flex;
+    }
+
+    .auto-accent-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.14);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-edit-sm {
+      background: rgba(0, 210, 211, 0.14);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.4);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-edit-sm:hover {
+      background: rgba(0, 210, 211, 0.28);
+    }
+
+    .audit-badge-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(0, 210, 211, 0.12);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.3);
+    }
+
+    .audit-badge-when {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #a1a1aa;
+      white-space: nowrap;
+    }
+
+    .audit-diff-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .quick-edit-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 1200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .quick-edit-overlay.open {
+      display: flex;
+    }
+
+    .quick-edit-box {
+      width: 100%;
+      max-width: 440px;
+      background: #121317;
+      border: 1px solid rgba(0, 210, 211, 0.45);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    }
+
+    body.light-theme .quick-edit-box {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border-color: #0891b2 !important;
+    }
+
+    body.light-theme .edit-mode-banner {
+      background: #fef3c7 !important;
+      border-color: #f59e0b !important;
+      color: #92400e !important;
+    }
+
+    body.light-theme .audit-diff-pill {
+      background: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
   </style>
 </head>
 <body>
@@ -1270,6 +1420,7 @@
           <button class="menu-btn" onclick="mudarAba('assistente', this)">🤖 Assistente IA</button>
           <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Equipe & Alunos</button>
           <button class="menu-btn" onclick="mudarAba('relatorios', this)">🖨️ Relatórios</button>
+          <button class="menu-btn" onclick="if(window.abrirHistoricoAuditoria) abrirHistoricoAuditoria()">🕒 Histórico de Edições</button>
         </nav>
       </div>
 
@@ -1314,7 +1465,7 @@
           </div>
         </div>
 
-        <div class="card countdown-card">
+        <div class="card countdown-card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('evento')" title="Clique para editar objetivo ou data alvo">
           <div>
             <span class="badge-emerald">CONTAGEM REGRESSIVA</span>
             <h3 id="dash-meta-nome">Projeto Evolução 360</h3>
@@ -1328,36 +1479,36 @@
 
         <h4 class="section-title">Composição Corporal & Métricas</h4>
         <div class="cards-grid-4">
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('peso')" title="Clique para editar o Peso Atual">
             <span class="card-label">Peso Atual</span>
             <h3 id="d-peso" class="card-valor">-- kg</h3>
             <small id="d-diff-peso" class="text-muted"></small>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('metaPeso')" title="Clique para editar a Meta de Peso">
             <span class="card-label">Meta de Peso</span>
             <h3 id="d-meta-peso" class="card-valor">-- kg</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('bf')" title="Clique para editar o % de Gordura">
             <span class="card-label">% Gordura</span>
             <h3 id="d-bf" class="card-valor">-- %</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('massaMagra')" title="Clique para editar a Massa Magra">
             <span class="card-label">Massa Magra</span>
             <h3 id="d-magra" class="card-valor">-- kg</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('massaGorda')" title="Clique para editar a Massa Gorda">
             <span class="card-label">Massa Gorda</span>
             <h3 id="d-gorda" class="card-valor">-- kg</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('imc')" title="Clique para editar o IMC">
             <span class="card-label">IMC</span>
             <h3 id="d-imc" class="card-valor">--</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('cintura')" title="Clique para editar a Cintura">
             <span class="card-label">Cintura</span>
             <h3 id="d-cintura" class="card-valor">-- cm</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('rcq')" title="Clique para editar o RCQ">
             <span class="card-label">RCQ</span>
             <h3 id="d-rcq" class="card-valor">--</h3>
           </div>
@@ -1365,25 +1516,25 @@
 
         <h4 class="section-title">Rotina & Consistência (Diário + Médias 7d / 30d)</h4>
         <div class="cards-grid-4">
-          <div class="card">
+          <div class="card editable-card" onclick="document.querySelector('[onclick*=\'treinos\']').click()" title="Clique para abrir e editar Treinos">
             <span class="card-label">Treinos Concluídos</span>
             <h3 id="d-treinos" class="card-valor">0</h3>
             <span id="d-treinos-meta" class="card-sub-meta">No dia: 0 sessões</span>
             <span id="d-treinos-media" class="card-sub-media">7d: 0 sessões • 30d: 0 sessões</span>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="document.querySelector('[onclick*=\'corrida\']').click()" title="Clique para abrir e editar Corridas">
             <span class="card-label">KM Percorridos</span>
             <h3 id="d-km" class="card-valor">0.0 km</h3>
             <span id="d-km-meta" class="card-sub-meta">No dia: 0.0 km</span>
             <span id="d-km-media" class="card-sub-media">7d: 0.0 km • 30d: 0.0 km</span>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('agua')" title="Clique para editar a Água do dia selecionado">
             <span class="card-label">Água (Data Selecionada)</span>
             <h3 id="d-agua" class="card-valor">0 ml</h3>
             <span id="d-agua-meta" class="card-sub-meta">Meta diária: 2500 ml</span>
             <span id="d-agua-media" class="card-sub-media">Média 7d: -- ml • 30d: -- ml</span>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="document.querySelector('[onclick*=\'alimentacao\']').click()" title="Clique para abrir e editar Refeições e Proteína">
             <span class="card-label">Proteína (Data Selecionada)</span>
             <h3 id="d-proteina" class="card-valor">0 g</h3>
             <span id="d-proteina-meta" class="card-sub-meta">Meta diária: 150 g</span>
@@ -1428,9 +1579,9 @@
             </div>
           </div>
 
-          <h4 class="section-title">Dados Pessoais & Metas</h4>
+          <h4 class="section-title">Dados Pessoais & Metas <span class="auto-accent-badge" style="margin-left:8px;">✍️ Acentuação Automática Ativa</span></h4>
           <div class="form-grid">
-            <div><label>Nome Completo</label><input type="text" id="p-nome"></div>
+            <div><label>Nome Completo</label><input type="text" id="p-nome" data-auto-acento="true"></div>
             <div>
               <label>Sexo</label>
               <select id="p-sexo">
@@ -1445,16 +1596,16 @@
             <div><label>Meta Água (ml/dia)</label><input type="number" id="p-meta-agua"></div>
             <div><label>Meta Proteína (g/dia)</label><input type="number" id="p-meta-prot"></div>
             <div><label>Meta Calorias (kcal)</label><input type="number" id="p-meta-cal"></div>
-            <div><label>Nome do Objetivo</label><input type="text" id="p-evento-nome"></div>
+            <div><label>Nome do Objetivo</label><input type="text" id="p-evento-nome" data-auto-acento="true"></div>
             <div><label>Data Alvo</label><input type="date" id="p-evento-data"></div>
           </div>
 
           <h4 class="section-title">Anamnese Clínica & Rotina</h4>
           <div class="form-grid">
-            <div><label>Objetivos</label><input type="text" id="p-objetivos" placeholder="Hipertrofia, emagrecimento, TAF..."></div>
-            <div><label>Lesões / Dores Articulares</label><input type="text" id="p-lesoes" placeholder="Ombro, lombar, joelho..."></div>
-            <div><label>Restrições Médicas / Medicamentos</label><input type="text" id="p-restricoes"></div>
-            <div><label>Rotina e Disponibilidade</label><input type="text" id="p-rotina" placeholder="5x na semana, 1h por dia"></div>
+            <div><label>Objetivos</label><input type="text" id="p-objetivos" data-auto-acento="true" placeholder="Hipertrofia, emagrecimento, TAF..."></div>
+            <div><label>Lesões / Dores Articulares</label><input type="text" id="p-lesoes" data-auto-acento="true" placeholder="Ombro, lombar, joelho..."></div>
+            <div><label>Restrições Médicas / Medicamentos</label><input type="text" id="p-restricoes" data-auto-acento="true"></div>
+            <div><label>Rotina e Disponibilidade</label><input type="text" id="p-rotina" data-auto-acento="true" placeholder="5x na semana, 1h por dia"></div>
           </div>
 
           <button class="btn-emerald" style="margin-top: 18px;" onclick="salvarPerfil()">💾 Salvar Alterações</button>
@@ -1482,6 +1633,7 @@
             <span class="sync-tag">⚖️ Comparativos</span>
             <span class="sync-tag">🤖 Assistente IA</span>
             <span class="sync-tag">🖨️ Relatórios</span>
+            <span class="auto-accent-badge">✍️ Acentuação Automática</span>
           </div>
           <div class="form-row" style="margin:0;">
             <button type="button" class="btn-whatsapp" style="padding:7px 12px; font-size:12px;" onclick="enviarAvaliacaoWhatsApp()">📲 Enviar WhatsApp</button>
@@ -1509,6 +1661,12 @@
         </div>
 
         <div class="card form-card" style="margin-top: 20px;">
+          <div id="banner-edicao-avaliacao" class="edit-mode-banner">
+            <span id="texto-edicao-avaliacao">✏️ Editando avaliação existente — altere qualquer campo abaixo e clique em Salvar para registrar no histórico de modificações.</span>
+            <button type="button" class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="if(window.cancelarEdicaoAvaliacao) cancelarEdicaoAvaliacao()">✕ Cancelar Edição</button>
+          </div>
+          <input type="hidden" id="e-edit-index" value="">
+
           <div class="card-header-flex">
             <div>
               <h3>Registrar Avaliação & Medidas (+100 XP)</h3>
@@ -1543,14 +1701,14 @@
               <div class="assessment-field"><label>Massa de Gordura (kg)</label><input type="number" step="0.1" id="e-massa-gorda" placeholder="Ex: 25.3"></div>
               <div class="assessment-field"><label>Massa Residual (kg)</label><input type="number" step="0.1" id="e-massa-residual" placeholder="Ex: 23.8"></div>
               <div class="assessment-field"><label>IMC (kg/m²)</label><input type="number" step="0.1" id="e-imc" placeholder="Ex: 26.8"></div>
-              <div class="assessment-field"><label>Classificação IMC</label><input type="text" id="e-imc-class" placeholder="Ex: Adequado"></div>
+              <div class="assessment-field"><label>Classificação IMC</label><input type="text" id="e-imc-class" data-auto-acento="true" placeholder="Ex: Adequado"></div>
               <div class="assessment-field"><label>RCQ</label><input type="number" step="0.01" id="e-rcq" placeholder="Ex: 0.85"></div>
-              <div class="assessment-field"><label>Risco Metabólico (RCQ)</label><input type="text" id="e-rcq-risco" placeholder="Ex: Baixo / Moderado"></div>
+              <div class="assessment-field"><label>Risco Metabólico (RCQ)</label><input type="text" id="e-rcq-risco" data-auto-acento="true" placeholder="Ex: Baixo / Moderado"></div>
               <div class="assessment-field"><label>Circ. Musc. Braço - CMB (cm)</label><input type="number" step="0.1" id="e-cmb" placeholder="Ex: 29.1"></div>
-              <div class="assessment-field"><label>Classificação CMB</label><input type="text" id="e-cmb-class" placeholder="Ex: Adequado"></div>
+              <div class="assessment-field"><label>Classificação CMB</label><input type="text" id="e-cmb-class" data-auto-acento="true" placeholder="Ex: Adequado"></div>
               <div class="assessment-field"><label>Densidade Corporal (g/mL)</label><input type="number" step="0.001" id="e-densidade" placeholder="Ex: 1.039"></div>
               <div class="assessment-field"><label>Somatório de Dobras (mm)</label><input type="number" step="0.1" id="e-soma-dobras" placeholder="Ex: 145"></div>
-              <div class="assessment-field"><label>Classif. % de Gordura</label><input type="text" id="e-bf-class" placeholder="Ex: Adequado / Alta"></div>
+              <div class="assessment-field"><label>Classif. % de Gordura</label><input type="text" id="e-bf-class" data-auto-acento="true" placeholder="Ex: Adequado / Alta"></div>
             </div>
 
             <h4 class="section-title">3. Dobras Cutâneas (mm)</h4>
@@ -1629,7 +1787,7 @@
             </div>
           </div>
 
-          <button type="button" class="btn-emerald" style="margin-top:16px;" onclick="registrarAvaliacao()">💾 Salvar Avaliação & Sincronizar Plataforma</button>
+          <button type="button" id="btn-salvar-avaliacao" class="btn-emerald" style="margin-top:16px;" onclick="registrarAvaliacao()">💾 Salvar Avaliação & Sincronizar Plataforma</button>
         </div>
 
         <div class="card" style="margin-bottom: 20px;">
@@ -1654,7 +1812,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" style="margin-bottom: 20px;">
           <h4>Histórico de Avaliações (Casa & Profissional)</h4>
           <table class="tabela">
             <thead>
@@ -1672,6 +1830,42 @@
               </tr>
             </thead>
             <tbody id="historico-avaliacoes"></tbody>
+          </table>
+        </div>
+
+        <!-- ================= HISTÓRICO DE AUDITORIA (QUEM E QUANDO MODIFICOU) ================= -->
+        <div id="card-auditoria-global" class="card">
+          <div class="card-header-flex">
+            <div>
+              <span class="badge-emerald">RASTREABILIDADE & CONTROLE</span>
+              <h4 style="margin-top:6px;">🕒 Histórico de Modificações (Quem e Quando Editou)</h4>
+              <small class="text-muted">Registro automático de todas as alterações feitas por Admin, Treinador ou Aluno em qualquer aba</small>
+            </div>
+            <div class="form-row" style="margin:0; max-width:340px;">
+              <select id="filtro-auditoria-aba" onchange="if(window.renderizarHistoricoAuditoria) renderizarHistoricoAuditoria()">
+                <option value="TODAS">Todas as Abas</option>
+                <option value="Avaliação">📄 Avaliação & PDF</option>
+                <option value="Dashboard">📊 Dashboard</option>
+                <option value="Perfil">👤 Perfil & Anamnese</option>
+                <option value="Treinos">🏋️ Treinos</option>
+                <option value="Corrida">🏃 Corrida</option>
+                <option value="Alimentação">🥗 Alimentação</option>
+                <option value="Evolução">📸 Evolução Corporal</option>
+                <option value="Agenda">📅 Agenda</option>
+              </select>
+            </div>
+          </div>
+          <table class="tabela">
+            <thead>
+              <tr>
+                <th>Data e Hora</th>
+                <th>Quem Modificou</th>
+                <th>Aba</th>
+                <th>Campo / Item</th>
+                <th>Antes ➔ Depois</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-auditoria-global"></tbody>
           </table>
         </div>
       </section>
@@ -1743,6 +1937,12 @@
         </div>
 
         <div class="card form-card" style="margin-top:20px;">
+          <div id="banner-edicao-treino" class="edit-mode-banner">
+            <span>✏️ Editando exercício da ficha — ajuste os valores abaixo e clique em Salvar.</span>
+            <button type="button" class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="if(window.cancelarEdicaoTreino) cancelarEdicaoTreino()">✕ Cancelar Edição</button>
+          </div>
+          <input type="hidden" id="t-edit-index" value="">
+
           <div class="card-header-flex">
             <h3>Adicionar Exercício à Ficha (com foto opcional)</h3>
             <div class="form-row" style="margin:0;">
@@ -1762,7 +1962,7 @@
               <option value="Treino B - Costas e Bíceps">Treino B - Costas e Bíceps</option>
               <option value="Treino C - Pernas e Ombros">Treino C - Pernas e Ombros</option>
             </select>
-            <input type="text" id="t-exercicio" placeholder="Nome do Exercício">
+            <input type="text" id="t-exercicio" data-auto-acento="true" placeholder="Nome do Exercício">
             <input type="number" id="t-series" placeholder="Séries">
             <input type="number" id="t-reps" placeholder="Reps">
             <input type="number" id="t-carga" placeholder="Carga (kg)">
@@ -1777,7 +1977,7 @@
               </label>
             </div>
             <span id="t-foto-status" class="file-selected-pill">✅ Foto pronta</span>
-            <button class="btn-emerald" onclick="adicionarExercicio()">+ Adicionar</button>
+            <button id="btn-salvar-treino" class="btn-emerald" onclick="adicionarExercicio()">+ Adicionar</button>
           </div>
         </div>
 
@@ -1794,6 +1994,7 @@
                 <th>Séries/Carga</th>
                 <th>Volume Total</th>
                 <th>RPE</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="historico-treinos"></tbody>
@@ -1811,6 +2012,12 @@
         </div>
 
         <div class="card form-card" style="margin-top:20px;">
+          <div id="banner-edicao-corrida" class="edit-mode-banner">
+            <span>✏️ Editando corrida registrada — altere os campos e salve.</span>
+            <button type="button" class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="if(window.cancelarEdicaoCorrida) cancelarEdicaoCorrida()">✕ Cancelar Edição</button>
+          </div>
+          <input type="hidden" id="c-edit-index" value="">
+
           <h3>Registrar Corrida + Print do Relógio/Strava (+60 XP)</h3>
           <div class="form-row">
             <select id="c-tipo">
@@ -1833,7 +2040,7 @@
               </label>
             </div>
             <span id="c-foto-status" class="file-selected-pill">✅ Print pronto</span>
-            <button class="btn-emerald" onclick="registrarCorrida()">Salvar Corrida</button>
+            <button id="btn-salvar-corrida" class="btn-emerald" onclick="registrarCorrida()">Salvar Corrida</button>
           </div>
         </div>
 
@@ -1852,6 +2059,7 @@
                 <th>Pace</th>
                 <th>FC</th>
                 <th>Registro</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="historico-corridas"></tbody>
@@ -1894,7 +2102,7 @@
             <span class="card-label">Carboidratos</span>
             <h3 id="a-carbo" class="card-valor">0 g</h3>
           </div>
-          <div class="card">
+          <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('agua')" title="Clique para editar exatamente o volume de água desta data">
             <span class="card-label">Hidratação</span>
             <h3 id="a-agua" class="card-valor">0 ml</h3>
             <div class="progress-bar"><div id="bar-agua" class="progress-fill-emerald"></div></div>
@@ -1907,6 +2115,12 @@
         </div>
 
         <div class="card form-card" style="margin-top:20px;">
+          <div id="banner-edicao-refeicao" class="edit-mode-banner">
+            <span>✏️ Editando refeição registrada — modifique os campos abaixo e salve.</span>
+            <button type="button" class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="if(window.cancelarEdicaoRefeicao) cancelarEdicaoRefeicao()">✕ Cancelar Edição</button>
+          </div>
+          <input type="hidden" id="a-edit-index" value="">
+
           <h3>Registrar Refeição + Foto do Prato (+15 XP)</h3>
           <div class="form-row">
             <select id="a-refeicao">
@@ -1916,7 +2130,7 @@
               <option value="Pós-Treino">Pós-Treino</option>
               <option value="Jantar">Jantar</option>
             </select>
-            <input type="text" id="a-alimento" placeholder="Descrição da refeição">
+            <input type="text" id="a-alimento" data-auto-acento="true" placeholder="Descrição da refeição">
             <input type="number" id="a-kcal" placeholder="Kcal">
             <input type="number" id="a-prot" placeholder="Proteína (g)">
             <input type="number" id="a-carb" placeholder="Carbo (g)">
@@ -1931,7 +2145,7 @@
               </label>
             </div>
             <span id="a-foto-status" class="file-selected-pill">✅ Foto pronta</span>
-            <button class="btn-emerald" onclick="registrarRefeicao()">+ Registrar</button>
+            <button id="btn-salvar-refeicao" class="btn-emerald" onclick="registrarRefeicao()">+ Registrar</button>
           </div>
         </div>
 
@@ -2061,6 +2275,12 @@
         </div>
 
         <div class="card form-card">
+          <div id="banner-edicao-calendario" class="edit-mode-banner">
+            <span>✏️ Editando compromisso agendado — ajuste os campos abaixo e salve.</span>
+            <button type="button" class="btn-outline" style="padding:5px 12px; font-size:12px;" onclick="if(window.cancelarEdicaoCalendario) cancelarEdicaoCalendario()">✕ Cancelar Edição</button>
+          </div>
+          <input type="hidden" id="cal-edit-index" value="">
+
           <div class="card-header-flex">
             <div>
               <span class="badge-emerald">AGENDA DO ATLETA</span>
@@ -2086,9 +2306,9 @@
               <option value="Online">💻 Online</option>
               <option value="Externo / Pista">🌳 Externo / Pista</option>
             </select>
-            <input type="text" id="cal-titulo" placeholder="Descrição (ex: Treino A, Reavaliação 30 dias...)">
-            <input type="text" id="cal-obs" placeholder="Observação opcional">
-            <button type="button" class="btn-emerald" onclick="adicionarEventoCalendario()">+ Agendar</button>
+            <input type="text" id="cal-titulo" data-auto-acento="true" placeholder="Descrição (ex: Treino A, Reavaliação 30 dias...)">
+            <input type="text" id="cal-obs" data-auto-acento="true" placeholder="Observação opcional">
+            <button type="button" id="btn-salvar-calendario" class="btn-emerald" onclick="adicionarEventoCalendario()">+ Agendar</button>
           </div>
         </div>
 
@@ -2190,7 +2410,7 @@
             Crie o e-mail e senha no botão verde acima (marque <strong>Auto Confirm User</strong>) e depois vincule o usuário abaixo com o nível de acesso desejado (também funciona para contas Google autorizadas).
           </p>
           <div class="form-row">
-            <input type="text" id="novo-aluno-nome" placeholder="Nome Completo">
+            <input type="text" id="novo-aluno-nome" data-auto-acento="true" placeholder="Nome Completo">
             <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase ou Google">
             <input type="tel" id="novo-aluno-telefone" placeholder="WhatsApp (82) 99999-9999" oninput="if(window.aplicarMascaraTelefone) aplicarMascaraTelefone(this)">
             <select id="novo-aluno-role" style="max-width:190px;">
@@ -2327,6 +2547,37 @@
       sincronizarTelas();
     });
   </script>
-  <script src="script.js?v=10"></script>
+  <!-- ================= MODAL DE EDIÇÃO RÁPIDA COM AUDITORIA ================= -->
+  <div id="modal-edicao-rapida" class="quick-edit-overlay" onclick="if(event.target === this && window.fecharModalEdicaoRapida) fecharModalEdicaoRapida()">
+    <div class="quick-edit-box">
+      <div class="card-header-flex" style="margin-bottom:10px;">
+        <div>
+          <span class="badge-emerald">EDIÇÃO RÁPIDA • AUDITORIA ATIVA</span>
+          <h3 id="quick-edit-titulo" style="margin-top:6px;">Editar Valor</h3>
+        </div>
+        <button type="button" class="btn-outline" style="padding:5px 10px;" onclick="if(window.fecharModalEdicaoRapida) fecharModalEdicaoRapida()">✕</button>
+      </div>
+      <p id="quick-edit-desc" class="text-muted" style="font-size:12.5px; margin-bottom:12px;"></p>
+      <div id="quick-edit-campos" style="display:flex; flex-direction:column; gap:10px;"></div>
+      <div class="form-row" style="margin-top:16px; justify-content:flex-end;">
+        <button type="button" class="btn-outline" onclick="if(window.fecharModalEdicaoRapida) fecharModalEdicaoRapida()">Cancelar</button>
+        <button type="button" class="btn-emerald" onclick="if(window.confirmarModalEdicaoRapida) confirmarModalEdicaoRapida()">💾 Salvar & Registrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function abrirHistoricoAuditoria() {
+      const btnAv = document.querySelector("[onclick*='avaliacao']");
+      if (btnAv) btnAv.click();
+      setTimeout(() => {
+        const cardAudit = document.getElementById('card-auditoria-global');
+        if (cardAudit) {
+          cardAudit.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 150);
+    }
+  </script>
+  <script src="script.js?v=11"></script>
 </body>
 </html>
