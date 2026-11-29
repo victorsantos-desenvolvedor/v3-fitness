@@ -3,10 +3,59 @@ const SUPABASE_ANON_KEY = 'sb_publishable_cyf4sZk8JJzwbsLqhuVLpA_KDOmxopI';
 const supabaseClient = (window.supabase && window.supabase.createClient)
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
+window.supabaseClient = supabaseClient;
 
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
+
+// ================= UTILITÁRIOS DE DATA, SEGURANÇA E FORMATAÇÃO =================
+function obterDataHojeISO() {
+  const d = new Date();
+  const ano = d.getFullYear();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
+function formatarDataBR(isoStr) {
+  if (!isoStr || !isoStr.includes('-')) return isoStr || '--';
+  const [ano, mes, dia] = isoStr.split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
+function deslocarDataISO(isoStr, diasDelta) {
+  const base = isoStr && isoStr.includes('-') ? isoStr : obterDataHojeISO();
+  const [ano, mes, dia] = base.split('-').map(Number);
+  const dt = new Date(ano, mes - 1, dia + diasDelta);
+  const a = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${a}-${m}-${d}`;
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function aplicarMascaraTelefone(input) {
+  if (!input) return;
+  let v = input.value.replace(/\D/g, '').slice(0, 11);
+  if (v.length > 6) {
+    input.value = `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`;
+  } else if (v.length > 2) {
+    input.value = `(${v.slice(0, 2)}) ${v.slice(2)}`;
+  } else if (v.length > 0) {
+    input.value = `(${v}`;
+  }
+}
+window.aplicarMascaraTelefone = aplicarMascaraTelefone;
 
 // ================= TEMA CLARO / ESCURO & MENU MOBILE =================
 function aplicarTemaSalvo() {
@@ -75,10 +124,11 @@ function limparStatusFoto(statusId) {
 }
 
 // ================= BASE ZERADA PARA NOVOS USUÁRIOS =================
-function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
+function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '', telefone = '') {
+  const hoje = obterDataHojeISO();
   const avaliacoesIniciais = (pesoInicial && Number(pesoInicial) > 0)
     ? [{
-        data: new Date().toISOString().split('T')[0],
+        data: hoje,
         origem: 'casa',
         peso: Number(pesoInicial),
         bf: 0,
@@ -93,7 +143,7 @@ function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
     perfil: {
       nome: nome || 'Atleta V3',
       email: email || '',
-      telefone: '',
+      telefone: telefone || '',
       foto: '',
       sexo: 'masculino',
       idade: '',
@@ -102,7 +152,7 @@ function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
       metaAgua: 2500,
       metaProt: 150,
       metaCal: 2200,
-      eventoNome: 'Meu Objetivo',
+      eventoNome: 'Projeto Evolução 360',
       eventoData: '2026-12-31',
       objetivos: '',
       lesoes: '',
@@ -116,6 +166,7 @@ function criarAlunoBase(nome, email, pesoInicial = null, metaPeso = '') {
     corridas: [],
     refeicoes: [],
     aguaHoje: 0,
+    aguaPorData: {},
     calendario: [],
     diagnosticoIA: null
   };
@@ -128,9 +179,13 @@ let activeStudentId = null;
 let db = criarAlunoBase('Carregando...', '');
 let fotosTempAvaliacao = {};
 let pdfTempAvaliacao = null;
-let chartPeso = null, chartComp = null, chartCorrida = null, chartAnBF = null, chartAnVol = null;
+let chartPeso = null, chartComp = null, chartHidratacao = null, chartCorrida = null, chartAnBF = null, chartAnVol = null;
 let timerInterval = null, segundosTreino = 0;
 let syncTimeout = null;
+
+// Estado de Navegação por Data e Relatórios
+let dataRotinaSelecionada = obterDataHojeISO();
+let periodoRelatorioAtual = 'semanal';
 
 // Estado do Visualizador 360°
 let indice360Atual = 0;
@@ -186,6 +241,50 @@ function mostrarFeedbackAuth(msg, isError = true) {
   el.textContent = msg;
 }
 
+// ================= NAVEGAÇÃO POR DATA (DASHBOARD & ALIMENTAÇÃO) =================
+function sincronizarInputsDataRotina() {
+  const hoje = obterDataHojeISO();
+  if (!dataRotinaSelecionada) dataRotinaSelecionada = hoje;
+  const ehHoje = dataRotinaSelecionada === hoje;
+  const dataBR = formatarDataBR(dataRotinaSelecionada);
+
+  const inpDash = document.getElementById('rotina-data-selecionada');
+  const inpAlim = document.getElementById('alim-data-selecionada');
+  if (inpDash) inpDash.value = dataRotinaSelecionada;
+  if (inpAlim) inpAlim.value = dataRotinaSelecionada;
+
+  const lblDash = document.getElementById('rotina-data-label');
+  const lblAlim = document.getElementById('alim-data-label');
+  if (lblDash) lblDash.textContent = ehHoje ? '📅 Rotina de Hoje' : `📅 Rotina de ${dataBR}`;
+  if (lblAlim) lblAlim.textContent = ehHoje ? '🥗 Diário Alimentar de Hoje' : `🥗 Diário Alimentar de ${dataBR}`;
+}
+
+function selecionarDataRotina(novaData) {
+  dataRotinaSelecionada = novaData || obterDataHojeISO();
+  sincronizarInputsDataRotina();
+  atualizarTudo();
+}
+
+function navegarDataRotina(deltaDias) {
+  const proxima = deslocarDataISO(dataRotinaSelecionada, deltaDias);
+  selecionarDataRotina(proxima);
+}
+
+function irParaHojeRotina() {
+  selecionarDataRotina(obterDataHojeISO());
+}
+
+function obterAguaNaData(dataISO) {
+  const d = dataISO || dataRotinaSelecionada || obterDataHojeISO();
+  if (db.aguaPorData && typeof db.aguaPorData[d] === 'number') {
+    return db.aguaPorData[d];
+  }
+  if (d === obterDataHojeISO() && typeof db.aguaHoje === 'number') {
+    return db.aguaHoje;
+  }
+  return 0;
+}
+
 // ================= AUTENTICAÇÃO SUPABASE (GOOGLE OAUTH + 3 NÍVEIS) =================
 async function fazerLoginGoogle() {
   try {
@@ -196,7 +295,7 @@ async function fazerLoginGoogle() {
     const { error } = await supabaseClient.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin
+        redirectTo: window.location.origin + window.location.pathname
       }
     });
     if (error) {
@@ -206,6 +305,7 @@ async function fazerLoginGoogle() {
     mostrarFeedbackAuth('Falha no login Google: ' + (err && err.message ? err.message : err));
   }
 }
+window.fazerLoginGoogle = fazerLoginGoogle;
 
 async function verificarSessao() {
   try {
@@ -213,6 +313,8 @@ async function verificarSessao() {
     limparCamposLogin();
     setTimeout(limparCamposLogin, 250);
     inicializarEventosArrasto360();
+    inicializarListenersAvaliacao();
+    sincronizarInputsDataRotina();
     if (!supabaseClient) return;
 
     const { data: { session }, error: sessionErr } = await supabaseClient.auth.getSession();
@@ -231,7 +333,6 @@ async function verificarSessao() {
       .eq('id', currentUser.id)
       .maybeSingle();
 
-    // Suporte para primeiro acesso via Conta Google (cria perfil student se permitido)
     if (!profile && !error) {
       const nomeGoogle = currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || currentUser.email.split('@')[0];
       const { data: novoPerfil, error: insertErr } = await supabaseClient
@@ -292,9 +393,13 @@ async function verificarSessao() {
     if (switcherBox) switcherBox.style.display = gestor ? 'block' : 'none';
     if (menuAlunos) menuAlunos.style.display = gestor ? 'block' : 'none';
 
-    const dataHoje = new Date().toISOString().split('T')[0];
+    const dataHoje = obterDataHojeISO();
     const eDataEl = document.getElementById('e-data');
     if (eDataEl && !eDataEl.value) eDataEl.value = dataHoje;
+    const calDataEl = document.getElementById('cal-data');
+    if (calDataEl && !calDataEl.value) calDataEl.value = dataHoje;
+    const galDataEl = document.getElementById('gal-data');
+    if (galDataEl && !galDataEl.value) galDataEl.value = dataHoje;
 
     await carregarListaAlunosSupabase();
   } catch (err) {
@@ -355,7 +460,7 @@ async function recuperarSenha() {
   const emailEl = document.getElementById('login-email') || document.querySelector('#form-login input[type="email"]');
   const email = emailEl ? emailEl.value.trim() : '';
   if (!email) return mostrarFeedbackAuth('Digite seu e-mail acima antes de clicar em Esqueci minha senha.');
-  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
   if (error) return mostrarFeedbackAuth('Não foi possível enviar o e-mail de recuperação: ' + error.message);
   mostrarFeedbackAuth('Link de redefinição enviado para o seu e-mail!', false);
 }
@@ -393,6 +498,10 @@ function salvarDB() {
 async function sincronizarEstadoSupabase(targetStudentId = activeStudentId, customDb = null) {
   if (!targetStudentId || !supabaseClient) return;
   const estadoParaSalvar = customDb || JSON.parse(JSON.stringify(db));
+  const hoje = obterDataHojeISO();
+  const aguaHojeSync = (estadoParaSalvar.aguaPorData && typeof estadoParaSalvar.aguaPorData[hoje] === 'number')
+    ? estadoParaSalvar.aguaPorData[hoje]
+    : (estadoParaSalvar.aguaHoje || 0);
 
   const workoutPayload = {
     treinos: estadoParaSalvar.treinos || [],
@@ -407,7 +516,8 @@ async function sincronizarEstadoSupabase(targetStudentId = activeStudentId, cust
 
   const dietPayload = {
     refeicoes: estadoParaSalvar.refeicoes || [],
-    aguaHoje: estadoParaSalvar.aguaHoje || 0,
+    aguaHoje: aguaHojeSync,
+    aguaPorData: estadoParaSalvar.aguaPorData || {},
     galeria: estadoParaSalvar.galeria || []
   };
 
@@ -475,6 +585,7 @@ async function carregarDadosAlunoSupabase(studentId) {
 
   const perfilMeta = listaPerfisAutorizados.find(p => p.id === studentId) || currentProfile;
   const nomePadrao = perfilMeta.full_name || perfilMeta.email.split('@')[0];
+  const hoje = obterDataHojeISO();
 
   const { data: wRow } = await supabaseClient
     .from('workouts')
@@ -497,22 +608,36 @@ async function carregarDadosAlunoSupabase(studentId) {
     if (avs.length === 1 && avs[0].bf === 20 && avs[0].cintura === 88 && avs[0].quadril === 102 && avs[0].braco === 36) {
       avs = [];
     }
+
+    const aguaPorData = (d.aguaPorData && typeof d.aguaPorData === 'object') ? { ...d.aguaPorData } : {};
+    if (typeof d.aguaHoje === 'number' && d.aguaHoje > 0 && aguaPorData[hoje] === undefined) {
+      aguaPorData[hoje] = d.aguaHoje;
+    }
+
+    const refeicoesNorm = Array.isArray(d.refeicoes)
+      ? d.refeicoes.map(r => ({ ...r, data: r.data || hoje }))
+      : [];
+
     db = {
-      ...criarAlunoBase(nomePadrao, perfilMeta.email),
+      ...criarAlunoBase(nomePadrao, perfilMeta.email, null, '', perfilMeta.phone || ''),
       xp: w.xp || 0,
-      perfil: { ...criarAlunoBase(nomePadrao, perfilMeta.email).perfil, ...w.perfil },
+      perfil: {
+        ...criarAlunoBase(nomePadrao, perfilMeta.email, null, '', perfilMeta.phone || '').perfil,
+        ...w.perfil
+      },
       avaliacoes: avs,
       treinos: w.treinos || [],
       historicoTreinos: w.historicoTreinos || [],
       corridas: w.corridas || [],
       calendario: w.calendario || [],
-      refeicoes: d.refeicoes || [],
-      aguaHoje: d.aguaHoje || 0,
+      refeicoes: refeicoesNorm,
+      aguaHoje: aguaPorData[hoje] || d.aguaHoje || 0,
+      aguaPorData,
       galeria: d.galeria || [],
       diagnosticoIA: w.diagnosticoIA || null
     };
   } else {
-    db = criarAlunoBase(nomePadrao, perfilMeta.email);
+    db = criarAlunoBase(nomePadrao, perfilMeta.email, null, '', perfilMeta.phone || '');
     await sincronizarEstadoSupabase(studentId, db);
   }
 
@@ -548,7 +673,7 @@ async function carregarListaAlunosSupabase() {
   const sel = document.getElementById('active-student-select');
   if (sel) {
     sel.innerHTML = listaPerfisAutorizados
-      .map(p => `<option value="${p.id}">${p.full_name || p.email} (${p.role === 'admin' ? 'Admin' : p.role === 'trainer' ? 'Treinador' : 'Aluno'})</option>`)
+      .map(p => `<option value="${p.id}">${escapeHtml(p.full_name || p.email)} (${p.role === 'admin' ? 'Admin' : p.role === 'trainer' ? 'Treinador' : 'Aluno'})</option>`)
       .join('');
     if (!activeStudentId || !listaPerfisAutorizados.some(p => p.id === activeStudentId)) {
       activeStudentId = currentProfile.id;
@@ -574,6 +699,8 @@ async function cadastrarNovoAluno() {
   if (!isPerfilGestor()) return alert('Apenas administradores ou treinadores podem vincular usuários.');
   const nome = document.getElementById('novo-aluno-nome').value.trim();
   const email = document.getElementById('novo-aluno-email').value.trim().toLowerCase();
+  const telefoneEl = document.getElementById('novo-aluno-telefone');
+  const telefone = telefoneEl ? telefoneEl.value.trim() : '';
   const roleSel = document.getElementById('novo-aluno-role');
   const roleDesejado = roleSel ? roleSel.value : 'student';
   const pesoInput = document.getElementById('novo-aluno-peso').value.trim();
@@ -621,9 +748,10 @@ async function cadastrarNovoAluno() {
   await trocarAlunoAtivo(perfilExistente.id);
 
   db.perfil.nome = nomeFinal;
+  if (telefone) db.perfil.telefone = telefone;
   db.perfil.metaPeso = metaInput ? Number(metaInput) : '';
   db.avaliacoes = pesoInput && Number(pesoInput) > 0
-    ? [{ data: new Date().toISOString().split('T')[0], origem: 'casa', peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
+    ? [{ data: obterDataHojeISO(), origem: 'casa', peso: Number(pesoInput), bf: 0, cintura: 0, quadril: 0, braco: 0, fotos: {} }]
     : [];
 
   await sincronizarEstadoSupabase(perfilExistente.id, db);
@@ -632,6 +760,7 @@ async function cadastrarNovoAluno() {
 
   document.getElementById('novo-aluno-nome').value = '';
   document.getElementById('novo-aluno-email').value = '';
+  if (telefoneEl) telefoneEl.value = '';
   document.getElementById('novo-aluno-peso').value = '';
   document.getElementById('novo-aluno-meta').value = '';
   alert(`Usuário ${nomeFinal} vinculado com sucesso!`);
@@ -652,7 +781,8 @@ async function zerarDadosAluno(studentId, nomeAluno) {
   clearTimeout(syncTimeout);
   limparCachesLocais(studentId);
 
-  const baseZerada = criarAlunoBase(alvo.full_name || nomeAluno, alvo.email || '');
+  const telAtual = activeStudentId === studentId ? db.perfil.telefone : (alvo.phone || '');
+  const baseZerada = criarAlunoBase(alvo.full_name || nomeAluno, alvo.email || '', null, '', telAtual);
   await supabaseClient.from('assessments').delete().eq('student_id', studentId);
   await sincronizarEstadoSupabase(studentId, baseZerada);
 
@@ -709,10 +839,25 @@ function renderizarAlunos() {
   const souAdmin = isPerfilAdmin();
 
   tbody.innerHTML = listaPerfisAutorizados.map(p => {
-    const nomeSeguro = (p.full_name || p.email).replace(/'/g, '');
+    const nomeSeguro = escapeHtml(p.full_name || p.email).replace(/'/g, '');
     const podeGerenciar = p.id !== currentProfile?.id && (souAdmin || p.role === 'student');
     const respObj = listaPerfisAutorizados.find(x => x.id === p.trainer_id);
-    const respNome = respObj ? (respObj.full_name || respObj.email) : (p.role === 'admin' ? 'Sistema' : 'Direto');
+    const respNome = respObj ? escapeHtml(respObj.full_name || respObj.email) : (p.role === 'admin' ? 'Sistema' : 'Direto');
+
+    let telAluno = p.phone || '';
+    if (!telAluno) {
+      try {
+        const cached = JSON.parse(localStorage.getItem('v3_cache_' + p.id) || 'null');
+        if (cached && cached.perfil && cached.perfil.telefone) telAluno = cached.perfil.telefone;
+      } catch (e) {}
+    }
+    if (p.id === activeStudentId && db.perfil.telefone) {
+      telAluno = db.perfil.telefone;
+    }
+
+    const whatsCell = telAluno
+      ? `<button type="button" class="btn-whatsapp" style="padding:4px 9px; font-size:11.5px;" onclick="abrirLinkWhatsAppDireto('${escapeHtml(telAluno)}', 'Olá ${nomeSeguro}! Aqui é da equipe V3 Fitness.')">📲 ${escapeHtml(telAluno)}</button>`
+      : '<span class="text-muted">--</span>';
 
     const roleCell = souAdmin && p.id !== currentProfile?.id
       ? `<select onchange="alterarNivelAcesso('${p.id}', this.value)" style="padding:4px 8px; border-radius:6px; font-size:12px;">
@@ -724,8 +869,9 @@ function renderizarAlunos() {
 
     return `
       <tr>
-        <td><strong>${p.full_name || '-'}</strong></td>
-        <td>${p.email}</td>
+        <td><strong>${escapeHtml(p.full_name || '-')}</strong></td>
+        <td>${escapeHtml(p.email)}</td>
+        <td>${whatsCell}</td>
         <td>${roleCell}</td>
         <td>${respNome}</td>
         <td>${p.active !== false ? '✅ Ativo' : '⛔ Bloqueado'}</td>
@@ -788,7 +934,7 @@ function adicionarFotoGaleria() {
   if (!file) return alert('Selecione uma imagem ou tire uma foto.');
   comprimirImagem(file, (b64) => {
     db.galeria.unshift({
-      data: document.getElementById('gal-data').value || new Date().toISOString().split('T')[0],
+      data: document.getElementById('gal-data').value || obterDataHojeISO(),
       angulo: document.getElementById('gal-angulo').value,
       peso: document.getElementById('gal-peso').value || '--',
       foto: b64
@@ -940,7 +1086,7 @@ function renderizarGaleria() {
       <div class="card">
         <img src="${g.foto}" class="galeria-img">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><strong>${g.angulo}</strong> • <small class="text-muted">${g.data} (${g.peso} kg)</small></div>
+          <div><strong>${escapeHtml(g.angulo)}</strong> • <small class="text-muted">${escapeHtml(g.data)} (${escapeHtml(g.peso)} kg)</small></div>
           <button class="btn-danger-sm" onclick="db.galeria.splice(${i},1); salvarDB(); atualizarTudo();">✕</button>
         </div>
       </div>
@@ -958,13 +1104,13 @@ function executarBuscaGlobal(termo) {
   const q = termo.toLowerCase();
   const res = [];
   db.treinos.forEach(t => {
-    if (t.exercicio.toLowerCase().includes(q)) res.push({ txt: `🏋️ ${t.exercicio}`, aba: 'treinos' });
+    if (t.exercicio.toLowerCase().includes(q)) res.push({ txt: `🏋️ ${escapeHtml(t.exercicio)}`, aba: 'treinos' });
   });
   db.refeicoes.forEach(r => {
-    if (r.alimento.toLowerCase().includes(q)) res.push({ txt: `🥗 ${r.alimento}`, aba: 'alimentacao' });
+    if (r.alimento.toLowerCase().includes(q)) res.push({ txt: `🥗 ${escapeHtml(r.alimento)}`, aba: 'alimentacao' });
   });
   (db.calendario || []).forEach(ev => {
-    if (ev.titulo.toLowerCase().includes(q)) res.push({ txt: `📅 ${ev.titulo} (${ev.data})`, aba: 'calendario' });
+    if (ev.titulo.toLowerCase().includes(q)) res.push({ txt: `📅 ${escapeHtml(ev.titulo)} (${ev.data})`, aba: 'calendario' });
   });
   box.style.display = 'block';
   box.innerHTML = res.length
@@ -985,7 +1131,7 @@ function mudarAba(nomeAba, botao) {
   if (abaEl) abaEl.classList.add('ativa');
   if (botao) botao.classList.add('active');
   const tituloEl = document.getElementById('titulo-pagina');
-  if (tituloEl) tituloEl.textContent = botao ? botao.textContent.replace(/^[^\w]+/, '') : nomeAba;
+  if (tituloEl) tituloEl.textContent = botao ? botao.textContent.replace(/^[^\wÀ-ÿ]+/, '') : nomeAba;
   fecharMenuMobile();
   atualizarTudo();
 }
@@ -1049,7 +1195,7 @@ function concluirExercicio(idx) {
   const rpe = prompt(`Esforço percebido para ${t.exercicio} (RPE 1 a 10):`, '8');
   if (rpe === null) return;
   db.historicoTreinos.unshift({
-    data: new Date().toISOString().split('T')[0],
+    data: dataRotinaSelecionada || obterDataHojeISO(),
     divisao: t.divisao,
     exercicio: t.exercicio,
     detalhe: `${t.series}x${t.reps} (${t.carga}kg)`,
@@ -1071,8 +1217,8 @@ function renderizarTreinos() {
       .map(t => `
         <div class="card">
           ${t.foto ? `<img src="${t.foto}" class="exercise-card-img">` : ''}
-          <div style="display:flex; justify-content:space-between;"><span class="card-label">${t.divisao}</span><button class="btn-danger-sm" onclick="db.treinos.splice(${t.idx},1); salvarDB(); renderizarTreinos();">✕</button></div>
-          <h3 style="margin:6px 0;">${t.exercicio}</h3>
+          <div style="display:flex; justify-content:space-between;"><span class="card-label">${escapeHtml(t.divisao)}</span><button class="btn-danger-sm" onclick="db.treinos.splice(${t.idx},1); salvarDB(); renderizarTreinos();">✕</button></div>
+          <h3 style="margin:6px 0;">${escapeHtml(t.exercicio)}</h3>
           <p class="text-muted">${t.series}x${t.reps} • Carga: ${t.carga} kg</p>
           <button class="btn-concluir" onclick="concluirExercicio(${t.idx})">✓ Registrar Execução (+50 XP)</button>
         </div>
@@ -1082,10 +1228,74 @@ function renderizarTreinos() {
   if (hist) {
     hist.innerHTML = db.historicoTreinos.length
       ? db.historicoTreinos.map(h => `
-        <tr><td>${h.data}</td><td>${h.divisao}</td><td>${h.exercicio}</td><td>${h.detalhe}</td><td><strong>${h.volume} kg</strong></td><td>RPE ${h.rpe}/10</td></tr>
+        <tr><td>${escapeHtml(h.data)}</td><td>${escapeHtml(h.divisao)}</td><td>${escapeHtml(h.exercicio)}</td><td>${escapeHtml(h.detalhe)}</td><td><strong>${h.volume} kg</strong></td><td>RPE ${h.rpe}/10</td></tr>
       `).join('')
       : '<tr><td colspan="6" style="text-align:center; color:#71717a;">Nenhuma sessão registrada ainda.</td></tr>';
   }
+}
+
+function enviarTreinoWhatsApp() {
+  const filtro = document.getElementById('filtro-divisao')?.value || 'TODOS';
+  const itens = db.treinos.filter(t => filtro === 'TODOS' || t.divisao === filtro);
+  if (!itens.length) {
+    return alert('Nenhum exercício cadastrado nesta divisão para enviar.');
+  }
+  const grupos = {};
+  itens.forEach(t => {
+    if (!grupos[t.divisao]) grupos[t.divisao] = [];
+    grupos[t.divisao].push(`• *${t.exercicio}* — ${t.series}x${t.reps} (${t.carga} kg)`);
+  });
+  const linhas = [
+    `*V3 FITNESS — FICHA DE TREINO* 🏋️`,
+    `👤 *Atleta:* ${db.perfil.nome}`,
+    ``
+  ];
+  Object.entries(grupos).forEach(([div, exs]) => {
+    linhas.push(`📌 *${div}*`);
+    linhas.push(...exs);
+    linhas.push(``);
+  });
+  linhas.push(`_Prescrição gerada via V3 Fitness._`);
+  abrirLinkWhatsApp(linhas.join('\n'));
+}
+
+function exportarTreinoPDF() {
+  const filtro = document.getElementById('filtro-divisao')?.value || 'TODOS';
+  const itens = db.treinos.filter(t => filtro === 'TODOS' || t.divisao === filtro);
+  if (!itens.length) {
+    return alert('Cadastre pelo menos um exercício antes de exportar o PDF de treino.');
+  }
+  const html = `
+    <div style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+      <h2 style="color:#073b3a; margin-bottom:4px;">V3 FITNESS — FICHA DE TREINAMENTO</h2>
+      <p style="font-size:13px; color:#475569; margin-bottom:16px;">
+        <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} | <strong>Filtro:</strong> ${escapeHtml(filtro)} | <strong>Data:</strong> ${formatarDataBR(obterDataHojeISO())}
+      </p>
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead>
+          <tr style="background:#073b3a; color:#ffffff;">
+            <th style="padding:8px; text-align:left;">Divisão</th>
+            <th style="padding:8px; text-align:left;">Exercício</th>
+            <th style="padding:8px; text-align:center;">Séries</th>
+            <th style="padding:8px; text-align:center;">Repetições</th>
+            <th style="padding:8px; text-align:center;">Carga</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itens.map((t, i) => `
+            <tr style="background:${i % 2 === 0 ? '#f8fafc' : '#ffffff'}; border-bottom:1px solid #cbd5e1;">
+              <td style="padding:8px;">${escapeHtml(t.divisao)}</td>
+              <td style="padding:8px;"><strong>${escapeHtml(t.exercicio)}</strong></td>
+              <td style="padding:8px; text-align:center;">${t.series}</td>
+              <td style="padding:8px; text-align:center;">${t.reps}</td>
+              <td style="padding:8px; text-align:center;">${t.carga} kg</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  gerarArquivoPDFDireto(html, `v3-treino-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.pdf`);
 }
 
 function formatarPace(m) {
@@ -1104,7 +1314,14 @@ function registrarCorrida() {
   const file = fileInput && fileInput.files[0];
   if (!distancia || !tempo) return alert('Informe distância e tempo.');
   comprimirImagem(file, (foto) => {
-    db.corridas.push({ data: new Date().toISOString().split('T')[0], tipo, distancia, tempo, fc, foto });
+    db.corridas.push({
+      data: dataRotinaSelecionada || obterDataHojeISO(),
+      tipo,
+      distancia,
+      tempo,
+      fc,
+      foto
+    });
     ganharXP(60);
     document.getElementById('c-distancia').value = '';
     document.getElementById('c-tempo').value = '';
@@ -1125,8 +1342,8 @@ function renderizarCorridas() {
   document.getElementById('historico-corridas').innerHTML = db.corridas.length
     ? [...db.corridas].reverse().map(c => `
       <tr>
-        <td>${c.data}</td><td>${c.tipo}</td><td>${c.distancia.toFixed(1)} km</td><td>${c.tempo} min</td>
-        <td><strong>${formatarPace(c.tempo / c.distancia)}</strong></td><td>${c.fc} bpm</td>
+        <td>${escapeHtml(c.data)}</td><td>${escapeHtml(c.tipo)}</td><td>${c.distancia.toFixed(1)} km</td><td>${c.tempo} min</td>
+        <td><strong>${formatarPace(c.tempo / c.distancia)}</strong></td><td>${escapeHtml(c.fc)} bpm</td>
         <td>${c.foto ? `<img src="${c.foto}" class="thumb-mini">` : '-'}</td>
       </tr>
     `).join('')
@@ -1152,7 +1369,15 @@ function renderizarCorridas() {
 }
 
 function adicionarAgua(ml) {
-  db.aguaHoje += ml;
+  const d = dataRotinaSelecionada || obterDataHojeISO();
+  if (!db.aguaPorData || typeof db.aguaPorData !== 'object') {
+    db.aguaPorData = {};
+  }
+  const atual = obterAguaNaData(d);
+  db.aguaPorData[d] = atual + ml;
+  if (d === obterDataHojeISO()) {
+    db.aguaHoje = db.aguaPorData[d];
+  }
   ganharXP(5);
   atualizarTudo();
 }
@@ -1167,7 +1392,15 @@ function registrarRefeicao() {
   const file = fileInput && fileInput.files[0];
   if (!alimento) return alert('Descreva a refeição.');
   comprimirImagem(file, (foto) => {
-    db.refeicoes.push({ refeicao, alimento, kcal, prot, carb, foto });
+    db.refeicoes.push({
+      data: dataRotinaSelecionada || obterDataHojeISO(),
+      refeicao,
+      alimento,
+      kcal,
+      prot,
+      carb,
+      foto
+    });
     ganharXP(15);
     document.getElementById('a-alimento').value = '';
     document.getElementById('a-kcal').value = '';
@@ -1180,9 +1413,17 @@ function registrarRefeicao() {
 }
 
 function renderizarAlimentacao() {
-  const kcal = db.refeicoes.reduce((a, r) => a + r.kcal, 0);
-  const prot = db.refeicoes.reduce((a, r) => a + r.prot, 0);
-  const carb = db.refeicoes.reduce((a, r) => a + r.carb, 0);
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const hoje = obterDataHojeISO();
+  const refeicoesDia = db.refeicoes
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => (r.data || hoje) === dSel);
+
+  const kcal = refeicoesDia.reduce((a, { r }) => a + r.kcal, 0);
+  const prot = refeicoesDia.reduce((a, { r }) => a + r.prot, 0);
+  const carb = refeicoesDia.reduce((a, { r }) => a + r.carb, 0);
+  const aguaDia = obterAguaNaData(dSel);
+
   const metaCal = Number(db.perfil.metaCal) || 2200;
   const metaProt = Number(db.perfil.metaProt) || 150;
   const metaAgua = Number(db.perfil.metaAgua) || 2500;
@@ -1190,34 +1431,70 @@ function renderizarAlimentacao() {
   document.getElementById('a-calorias').textContent = `${kcal} / ${metaCal} kcal`;
   document.getElementById('a-proteina').textContent = `${prot} / ${metaProt} g`;
   document.getElementById('a-carbo').textContent = `${carb} g`;
-  document.getElementById('a-agua').textContent = `${db.aguaHoje} / ${metaAgua} ml`;
+  document.getElementById('a-agua').textContent = `${aguaDia} / ${metaAgua} ml`;
   document.getElementById('bar-cal').style.width = Math.min(100, (kcal / metaCal) * 100) + '%';
   document.getElementById('bar-prot').style.width = Math.min(100, (prot / metaProt) * 100) + '%';
-  document.getElementById('bar-agua').style.width = Math.min(100, (db.aguaHoje / metaAgua) * 100) + '%';
+  document.getElementById('bar-agua').style.width = Math.min(100, (aguaDia / metaAgua) * 100) + '%';
 
-  document.getElementById('lista-refeicoes').innerHTML = db.refeicoes.length
-    ? db.refeicoes.map((r, i) => `
+  const banner = document.getElementById('nutri-sync-banner');
+  if (banner) {
+    banner.innerHTML = `<span>🥗 <strong>Metas Nutricionais Sincronizadas (${formatarDataBR(dSel)}):</strong> Meta de <strong>${metaCal} kcal</strong> • <strong>${metaProt}g proteína</strong> • <strong>${metaAgua}ml água</strong>.</span>`;
+  }
+
+  document.getElementById('lista-refeicoes').innerHTML = refeicoesDia.length
+    ? refeicoesDia.map(({ r, idx }) => `
       <tr>
         <td>${r.foto ? `<img src="${r.foto}" class="thumb-mini">` : '🍽️'}</td>
-        <td>${r.refeicao}</td><td>${r.alimento}</td><td>${r.kcal} kcal</td><td>${r.prot} g</td><td>${r.carb} g</td>
-        <td><button class="btn-danger-sm" onclick="db.refeicoes.splice(${i},1); salvarDB(); atualizarTudo();">✕</button></td>
+        <td>${escapeHtml(r.refeicao)}</td><td>${escapeHtml(r.alimento)}</td><td>${r.kcal} kcal</td><td>${r.prot} g</td><td>${r.carb} g</td>
+        <td><button class="btn-danger-sm" onclick="db.refeicoes.splice(${idx},1); salvarDB(); atualizarTudo();">✕</button></td>
       </tr>
     `).join('')
-    : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Nenhuma refeição registrada hoje.</td></tr>';
+    : `<tr><td colspan="7" style="text-align:center; color:#71717a;">Nenhuma refeição registrada em ${formatarDataBR(dSel)}.</td></tr>`;
 }
 
-// ================= AVALIAÇÃO FÍSICA (MODO CASA + MODO PROFISSIONAL / PDF COM IA) =================
+// ================= AVALIAÇÃO FÍSICA (MODO CASA + MODO COMPLETO / PDF COM IA) =================
+function inicializarListenersAvaliacao() {
+  const idsPreview = [
+    'e-peso', 'e-altura', 'e-bf', 'e-pescoco', 'e-cintura', 'e-quadril',
+    'e-massa-magra', 'e-massa-gorda', 'e-imc', 'e-rcq'
+  ];
+  idsPreview.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.boundPreview) {
+      el.dataset.boundPreview = 'true';
+      el.addEventListener('input', () => {
+        if (id === 'e-massa-magra' || id === 'e-massa-gorda') {
+          el.dataset.manual = el.value ? 'true' : '';
+        }
+        recalcularPreviewAvaliacao();
+      });
+    }
+  });
+
+  const idsDobras = [
+    'e-dobra-tricipital', 'e-dobra-subescapular', 'e-dobra-axilar',
+    'e-dobra-toracica', 'e-dobra-abdominal', 'e-dobra-suprailiaca', 'e-dobra-coxa'
+  ];
+  idsDobras.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.boundDobra) {
+      el.dataset.boundDobra = 'true';
+      el.addEventListener('input', somarDobrasAutomatico);
+    }
+  });
+}
+
 function alternarModoAvaliacao(modo) {
-  const origemEl = document.getElementById('e-origem-tipo');
+  const isCompleto = modo === 'completo' || modo === 'profissional';
   const btnCasa = document.getElementById('btn-modo-casa');
-  const btnProf = document.getElementById('btn-modo-profissional');
+  const btnCompleto = document.getElementById('btn-modo-completo') || document.getElementById('btn-modo-profissional');
   const blocoProf = document.getElementById('bloco-avaliacao-profissional');
 
-  if (origemEl) origemEl.value = modo;
-  if (btnCasa) btnCasa.classList.toggle('active', modo === 'casa');
-  if (btnProf) btnProf.classList.toggle('active', modo === 'profissional');
+  if (btnCasa) btnCasa.classList.toggle('active', !isCompleto);
+  if (btnCompleto) btnCompleto.classList.toggle('active', isCompleto);
   if (blocoProf) {
-    blocoProf.style.display = modo === 'casa' ? 'none' : 'block';
+    blocoProf.style.display = isCompleto ? 'block' : 'none';
+    blocoProf.dataset.modoAtual = isCompleto ? 'profissional' : 'casa';
   }
 }
 
@@ -1272,17 +1549,109 @@ function classificarIMC(imc) {
   return 'Obesidade Grau III';
 }
 
+function calcularMacrosRecomendados(peso, alturaCm, idade, sexo, metaPeso) {
+  if (!peso || peso <= 0) return null;
+  const alt = alturaCm || 170;
+  const idd = idade || 30;
+  const tmb = sexo === 'feminino'
+    ? (10 * peso) + (6.25 * alt) - (5 * idd) - 161
+    : (10 * peso) + (6.25 * alt) - (5 * idd) + 5;
+  const gasto = Math.round(tmb * 1.55);
+
+  let kcalAlvo = gasto;
+  if (metaPeso && metaPeso < peso) {
+    kcalAlvo = Math.max(1400, gasto - 400);
+  } else if (metaPeso && metaPeso > peso) {
+    kcalAlvo = gasto + 300;
+  }
+
+  const protG = Math.round(peso * 2.0);
+  const gordG = Math.round(peso * 0.8);
+  const carbG = Math.max(60, Math.round((kcalAlvo - (protG * 4) - (gordG * 9)) / 4));
+  const aguaMl = Math.round(peso * 35);
+
+  return {
+    tmb: Math.round(tmb),
+    gasto,
+    kcalAlvo,
+    protG,
+    carbG,
+    gordG,
+    aguaMl
+  };
+}
+
+function atualizarCardsCalculadoraMetabolica(peso, alturaCm, bf, bfOrigemTxt) {
+  const tmbEl = document.getElementById('calc-tmb');
+  const gastoEl = document.getElementById('calc-gasto');
+  const imcEl = document.getElementById('calc-imc-status');
+  const bfOrigEl = document.getElementById('calc-bf-origem');
+  const kcalEl = document.getElementById('calc-macro-kcal');
+  const protEl = document.getElementById('calc-macro-prot');
+  const carbEl = document.getElementById('calc-macro-carb');
+  const gordEl = document.getElementById('calc-macro-gord');
+
+  if (!peso || peso <= 0) {
+    if (tmbEl) tmbEl.textContent = '-- kcal';
+    if (gastoEl) gastoEl.textContent = '-- kcal';
+    if (imcEl) imcEl.textContent = '--';
+    if (bfOrigEl) bfOrigEl.textContent = '--';
+    if (kcalEl) kcalEl.textContent = '-- kcal';
+    if (protEl) protEl.textContent = '-- g';
+    if (carbEl) carbEl.textContent = '-- g';
+    if (gordEl) gordEl.textContent = '-- g / -- ml';
+    return;
+  }
+
+  const altM = (alturaCm || 0) / 100;
+  if (imcEl) {
+    if (altM > 0) {
+      const imc = peso / (altM * altM);
+      imcEl.textContent = `${imc.toFixed(1)} (${classificarIMC(imc)})`;
+    } else {
+      imcEl.textContent = '--';
+    }
+  }
+
+  if (bfOrigEl) {
+    bfOrigEl.textContent = bf > 0 ? `${bf.toFixed(1)}% • ${bfOrigemTxt || 'Registrado'}` : 'Aguardando medidas';
+  }
+
+  const calc = calcularMacrosRecomendados(
+    peso,
+    alturaCm,
+    Number(db.perfil.idade) || 30,
+    db.perfil.sexo,
+    Number(db.perfil.metaPeso) || 0
+  );
+
+  if (calc) {
+    if (tmbEl) tmbEl.textContent = `${calc.tmb} kcal`;
+    if (gastoEl) gastoEl.textContent = `${calc.gasto} kcal`;
+    if (kcalEl) kcalEl.textContent = `${calc.kcalAlvo} kcal`;
+    if (protEl) protEl.textContent = `${calc.protG} g`;
+    if (carbEl) carbEl.textContent = `${calc.carbG} g`;
+    if (gordEl) gordEl.textContent = `${calc.gordG} g / ${calc.aguaMl} ml`;
+  }
+}
+
 function recalcularPreviewAvaliacao() {
   const peso = parseFloat(document.getElementById('e-peso')?.value) || 0;
   const altura = parseFloat(document.getElementById('e-altura')?.value) || Number(db.perfil.altura) || 0;
   const pescoco = parseFloat(document.getElementById('e-pescoco')?.value) || 0;
   const cintura = parseFloat(document.getElementById('e-cintura')?.value) || 0;
   const quadril = parseFloat(document.getElementById('e-quadril')?.value) || 0;
-  let bf = parseFloat(document.getElementById('e-bf')?.value) || 0;
+  const bfManual = parseFloat(document.getElementById('e-bf')?.value) || 0;
+
+  let bf = bfManual;
+  let bfOrigem = bfManual > 0 ? (pdfTempAvaliacao ? 'Laudo PDF' : 'Manual / Bioimpedância') : '';
 
   if (!bf && altura > 0 && pescoco > 0 && cintura > 0) {
     const bfEstimado = calcularGorduraMarinhaEUA(db.perfil.sexo, altura, pescoco, cintura, quadril);
-    if (bfEstimado) bf = bfEstimado;
+    if (bfEstimado) {
+      bf = bfEstimado;
+      bfOrigem = 'Marinha EUA (Casa)';
+    }
   }
 
   if (peso > 0 && bf > 0) {
@@ -1294,76 +1663,79 @@ function recalcularPreviewAvaliacao() {
     if (mmEl && !mmEl.dataset.manual) mmEl.value = mm;
   }
 
+  if (peso > 0 && altura > 0) {
+    const imc = peso / Math.pow(altura / 100, 2);
+    const imcIn = document.getElementById('e-imc');
+    const imcClassIn = document.getElementById('e-imc-class');
+    if (imcIn && !imcIn.value) imcIn.value = imc.toFixed(1);
+    if (imcClassIn && !imcClassIn.value) imcClassIn.value = classificarIMC(imc);
+  }
+
+  if (cintura > 0 && quadril > 0) {
+    const rcq = cintura / quadril;
+    const rcqIn = document.getElementById('e-rcq');
+    if (rcqIn && !rcqIn.value) rcqIn.value = rcq.toFixed(2);
+  }
+
   if (peso > 0) {
-    const altM = altura / 100;
-    if (altM > 0) {
-      const imc = peso / (altM * altM);
-      const imcEl = document.getElementById('calc-imc-status');
-      if (imcEl) imcEl.textContent = `${imc.toFixed(1)} (${classificarIMC(imc)})`;
-    }
-    if (altura > 0 && db.perfil.idade) {
-      const tmb = db.perfil.sexo === 'masculino'
-        ? (10 * peso) + (6.25 * altura) - (5 * Number(db.perfil.idade)) + 5
-        : (10 * peso) + (6.25 * altura) - (5 * Number(db.perfil.idade)) - 161;
-      const tmbEl = document.getElementById('calc-tmb');
-      const gastoEl = document.getElementById('calc-gasto');
-      if (tmbEl) tmbEl.textContent = `${Math.round(tmb)} kcal`;
-      if (gastoEl) gastoEl.textContent = `${Math.round(tmb * 1.55)} kcal`;
-    }
-    const protSug = Math.round(peso * 2.0);
-    const aguaSug = Math.round(peso * 35);
-    const sugEl = document.getElementById('calc-macros-sugestao');
-    if (sugEl) sugEl.textContent = `${protSug}g Prot • ${aguaSug}ml`;
+    atualizarCardsCalculadoraMetabolica(peso, altura, bf, bfOrigem);
   }
 }
 
-function aplicarMacrosSugeridosNaDieta() {
+function aplicarMacrosSugeridosNoPerfil() {
   const temAv = db.avaliacoes && db.avaliacoes.length > 0;
-  const pesoRef = parseFloat(document.getElementById('e-peso')?.value) || (temAv ? db.avaliacoes[db.avaliacoes.length - 1].peso : 0);
+  const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+  const pesoRef = parseFloat(document.getElementById('e-peso')?.value) || (u ? u.peso : 0);
   if (!pesoRef || pesoRef <= 0) {
-    return alert('Informe ou registre pelo menos o seu Peso (kg) para calcular a sugestão de metas.');
+    return alert('Informe ou registre pelo menos o seu Peso (kg) para calcular e aplicar as metas.');
   }
-  const alturaRef = parseFloat(document.getElementById('e-altura')?.value) || Number(db.perfil.altura) || 170;
-  const idadeRef = Number(db.perfil.idade) || 30;
-  const tmb = db.perfil.sexo === 'masculino'
-    ? (10 * pesoRef) + (6.25 * alturaRef) - (5 * idadeRef) + 5
-    : (10 * pesoRef) + (6.25 * alturaRef) - (5 * idadeRef) - 161;
-  const gastoDiario = Math.round(tmb * 1.55);
+  const alturaRef = parseFloat(document.getElementById('e-altura')?.value) || (u && u.altura) || Number(db.perfil.altura) || 170;
+  const calc = calcularMacrosRecomendados(
+    pesoRef,
+    alturaRef,
+    Number(db.perfil.idade) || 30,
+    db.perfil.sexo,
+    Number(db.perfil.metaPeso) || 0
+  );
+  if (!calc) return;
 
-  const metaPeso = Number(db.perfil.metaPeso) || 0;
-  const calAlvo = metaPeso && metaPeso < pesoRef
-    ? Math.max(1400, gastoDiario - 400)
-    : metaPeso && metaPeso > pesoRef
-      ? gastoDiario + 300
-      : gastoDiario;
-
-  db.perfil.metaProt = Math.round(pesoRef * 2.0);
-  db.perfil.metaAgua = Math.round(pesoRef * 35);
-  db.perfil.metaCal = calAlvo;
+  db.perfil.metaCal = calc.kcalAlvo;
+  db.perfil.metaProt = calc.protG;
+  db.perfil.metaAgua = calc.aguaMl;
 
   salvarDB();
   carregarFormularioPerfil();
   atualizarTudo();
-  alert(`Metas sincronizadas com a aba Alimentação!\n• Calorias: ${db.perfil.metaCal} kcal/dia\n• Proteína: ${db.perfil.metaProt} g/dia\n• Água: ${db.perfil.metaAgua} ml/dia`);
+  alert(
+    `Metas sincronizadas com a aba Alimentação!\n` +
+    `• Calorias: ${db.perfil.metaCal} kcal/dia\n` +
+    `• Proteína: ${db.perfil.metaProt} g/dia\n` +
+    `• Água: ${db.perfil.metaAgua} ml/dia`
+  );
 }
+window.aplicarMacrosSugeridosNoPerfil = aplicarMacrosSugeridosNoPerfil;
+window.aplicarMacrosSugeridosNaDieta = aplicarMacrosSugeridosNoPerfil;
 
 async function lerPdfAvaliacao(event) {
   const file = event.target.files[0];
   if (!file) return;
   const statusEl = document.getElementById('status-pdf');
+  const anexoStatusEl = document.getElementById('pdf-anexo-status');
   const summaryEl = document.getElementById('ai-extract-summary');
   if (statusEl) statusEl.textContent = '⏳ Lendo documento e extraindo medidas clínicas...';
 
   try {
     const arrayBuffer = await file.arrayBuffer();
 
-    // Guarda o arquivo PDF original para anexo permanente no histórico
     const readerDataUrl = new FileReader();
     readerDataUrl.onload = () => {
       pdfTempAvaliacao = {
         nome: file.name,
         dataUrl: file.size <= 2600000 ? readerDataUrl.result : ''
       };
+      if (anexoStatusEl) {
+        anexoStatusEl.innerHTML = `<span class="pdf-attachment-badge">📎 Anexo pronto: ${escapeHtml(file.name)}</span>`;
+      }
     };
     readerDataUrl.readAsDataURL(file);
 
@@ -1383,17 +1755,15 @@ async function lerPdfAvaliacao(event) {
       return m ? m[1].trim() : null;
     };
 
-    // Muda automaticamente para o modo completo profissional
-    alternarModoAvaliacao('profissional');
+    alternarModoAvaliacao('completo');
 
-    // Data da avaliação (DD/MM/YYYY -> YYYY-MM-DD)
     const matchData = texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
     const dataIso = matchData
       ? `${matchData[3]}-${matchData[2]}-${matchData[1]}`
-      : new Date().toISOString().split('T')[0];
+      : obterDataHojeISO();
     document.getElementById('e-data').value = dataIso;
 
-    // Extração completa (WebDiet + padrões clínicos)
+    // Principais medidas & composição
     const peso = extrairNum(/(?:peso atual|peso|massa corporal total|massa corporal)[^\d]{0,25}(\d{2,3}[.,]\d{1,2})/i);
     const altura = extrairNum(/(?:altura atual|altura)[^\d]{0,20}(\d{3}(?:[.,]\d{1,2})?)/i);
     const bf = extrairNum(/(?:percentual de gordura|gordura corporal|%\s*gordura|bf|pgc)[^\d]{0,25}(\d{1,2}[.,]\d{1,2})/i);
@@ -1401,7 +1771,12 @@ async function lerPdfAvaliacao(event) {
     const massaGorda = extrairNum(/(?:massa de gordura|massa gordurosa)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
     const massaMagra = extrairNum(/(?:massa livre de gordura|massa magra)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
     const massaResidual = extrairNum(/(?:massa residual)[^\d]{0,25}(\d{1,3}[.,]\d{1,2})/i);
+    const imc = extrairNum(/(?:imc|índice de massa corporal)[^\d]{0,25}(\d{2}[.,]\d{1,2})/i);
+    const imcClass = extrairTxt(/(?:classifica[çc][ãa]o\s*(?:do\s*)?imc)[\s:|]+([A-Za-zÀ-ÿ\s]{3,25}?)(?=\s+(?:rcq|massa|peso|circ|\d))/i);
+    const rcq = extrairNum(/(?:rcq|rela[çc][ãa]o cintura[- ]quadril)[^\d]{0,25}(0[.,]\d{2}|1[.,]\d{2})/i);
+    const rcqRisco = extrairTxt(/(?:risco\s*(?:metab[óo]lico|rcq))[\s:|]+([A-Za-zÀ-ÿ\s]{3,25}?)(?=\s+(?:cmb|massa|peso|circ|\d))/i);
     const cmb = extrairNum(/(?:circ\.?\s*musc\.?\s*do\s*bra[çc]o|cmb)[^\d]{0,25}(\d{2}[.,]\d{1,2})/i);
+    const cmbClass = extrairTxt(/(?:classifica[çc][ãa]o\s*(?:da\s*)?cmb)[\s:|]+([A-Za-zÀ-ÿ\s]{3,25}?)(?=\s+(?:densidade|massa|peso|circ|\d))/i);
     const densidade = extrairNum(/(?:densidade corporal)[^\d]{0,25}(1[.,]\d{2,4})/i);
     const somaDobras = extrairNum(/(?:somat[óo]rio de dobras)[^\d]{0,25}(\d{2,3}(?:[.,]\d{1,2})?)/i);
 
@@ -1420,13 +1795,13 @@ async function lerPdfAvaliacao(event) {
     const cintura = extrairNum(/(?:circunfer[êe]ncia da cintura|cintura)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
     const quadril = extrairNum(/(?:circunfer[êe]ncia do quadril|quadril)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
     const abdomen = extrairNum(/(?:circunfer[êe]ncia do abd[ôo]men|abd[ôo]men)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
-    const bracoEsq = extrairNum(/(?:bra[çc]o esq\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
-    const bracoDir = extrairNum(/(?:bra[çc]o dir\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i)
+    const bracoEsqRel = extrairNum(/(?:bra[çc]o esq\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const bracoDirRel = extrairNum(/(?:bra[çc]o dir\.?\s*relaxado)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i)
       || extrairNum(/(?:circunfer[êe]ncia do bra[çc]o|bra[çc]o)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
-    const bracoEsqCont = extrairNum(/(?:bra[çc]o esq\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
-    const bracoDirCont = extrairNum(/(?:bra[çc]o dir\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
-    const coxaEsq = extrairNum(/(?:coxa esq|medial da coxa esq\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
-    const coxaDir = extrairNum(/(?:coxa dir|medial da coxa dir\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i)
+    const bracoEsqCon = extrairNum(/(?:bra[çc]o esq\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const bracoDirCon = extrairNum(/(?:bra[çc]o dir\.?\s*contra[íi]do)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
+    const coxaEsq = extrairNum(/(?:coxa (?:medial )?esq\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const coxaDir = extrairNum(/(?:coxa (?:medial )?dir\.?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i)
       || extrairNum(/(?:coxa)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i);
     const pantEsq = extrairNum(/(?:panturrilha esq\.?)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i);
     const pantDir = extrairNum(/(?:panturrilha dir\.?)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i)
@@ -1450,7 +1825,12 @@ async function lerPdfAvaliacao(event) {
       ['e-massa-gorda', massaGorda],
       ['e-massa-magra', massaMagra],
       ['e-massa-residual', massaResidual],
+      ['e-imc', imc],
+      ['e-imc-class', imcClass],
+      ['e-rcq', rcq],
+      ['e-rcq-risco', rcqRisco],
       ['e-cmb', cmb],
+      ['e-cmb-class', cmbClass],
       ['e-densidade', densidade],
       ['e-soma-dobras', somaDobras],
       ['e-dobra-tricipital', dTricipital],
@@ -1465,13 +1845,16 @@ async function lerPdfAvaliacao(event) {
       ['e-cintura', cintura],
       ['e-quadril', quadril],
       ['e-abdomen', abdomen],
-      ['e-braco', bracoDir],
-      ['e-braco-esq', bracoEsq],
-      ['e-braco-dir-cont', bracoDirCont],
-      ['e-braco-esq-cont', bracoEsqCont],
+      ['e-braco', bracoDirRel],
+      ['e-braco-dir-rel', bracoDirRel],
+      ['e-braco-esq-rel', bracoEsqRel],
+      ['e-braco-dir-con', bracoDirCon],
+      ['e-braco-esq-con', bracoEsqCon],
       ['e-coxa', coxaDir],
+      ['e-coxa-dir', coxaDir],
       ['e-coxa-esq', coxaEsq],
       ['e-panturrilha', pantDir],
+      ['e-panturrilha-dir', pantDir],
       ['e-panturrilha-esq', pantEsq]
     ].forEach(([id, v]) => {
       if (setVal(id, v)) camposPreenchidos++;
@@ -1480,20 +1863,16 @@ async function lerPdfAvaliacao(event) {
     if (altura && !db.perfil.altura) {
       db.perfil.altura = altura;
     }
-    const obsEl = document.getElementById('e-obs-avaliacao');
-    if (obsEl && !obsEl.value) {
-      obsEl.value = `Importado de PDF: ${file.name}`;
-    }
 
     recalcularPreviewAvaliacao();
 
     if (statusEl) {
-      statusEl.innerHTML = `<span style="color:#10b981; font-weight:700;">✓ PDF "${file.name}" importado! ${camposPreenchidos} campos preenchidos automaticamente.</span>`;
+      statusEl.innerHTML = `<span style="color:#10b981; font-weight:700;">✓ PDF "${escapeHtml(file.name)}" importado! ${camposPreenchidos} campos preenchidos automaticamente.</span>`;
     }
     if (summaryEl) {
       summaryEl.classList.add('visible');
       summaryEl.innerHTML = `
-        <strong>📄 Leitura Concluída (${file.name}):</strong><br>
+        <strong>📄 Leitura Concluída (${escapeHtml(file.name)}):</strong><br>
         • Data: <strong>${dataIso}</strong> | Peso: <strong>${peso ?? '--'} kg</strong> | % Gordura: <strong>${bf ?? '--'}%</strong> | Massa Magra: <strong>${massaMagra ?? '--'} kg</strong><br>
         • Cintura: <strong>${cintura ?? '--'} cm</strong> | Quadril: <strong>${quadril ?? '--'} cm</strong> | Somatório Dobras: <strong>${somaDobras ?? '--'} mm</strong><br>
         <small class="text-muted">Revise se desejar e clique em <strong>"Salvar Avaliação & Sincronizar Plataforma"</strong> para gravar no histórico junto com o anexo PDF.</small>
@@ -1511,8 +1890,11 @@ async function registrarAvaliacao() {
   };
   const strVal = (id) => (document.getElementById(id)?.value || '').trim();
 
-  const data = strVal('e-data') || new Date().toISOString().split('T')[0];
-  const origem = strVal('e-origem-tipo') || (pdfTempAvaliacao ? 'profissional' : 'casa');
+  const data = strVal('e-data') || obterDataHojeISO();
+  const blocoProf = document.getElementById('bloco-avaliacao-profissional');
+  const modoAtual = blocoProf && blocoProf.style.display !== 'none' ? 'profissional' : 'casa';
+  const origem = pdfTempAvaliacao ? 'profissional' : modoAtual;
+
   const peso = numVal('e-peso');
   const altura = numVal('e-altura') || Number(db.perfil.altura) || 0;
   const pescoco = numVal('e-pescoco');
@@ -1522,29 +1904,42 @@ async function registrarAvaliacao() {
   const torax = numVal('e-torax');
   const ombro = numVal('e-ombro');
 
-  const braco = numVal('e-braco');
-  const bracoEsq = numVal('e-braco-esq');
-  const bracoDirCont = numVal('e-braco-dir-cont');
-  const bracoEsqCont = numVal('e-braco-esq-cont');
-  const coxa = numVal('e-coxa');
+  const bracoDirRel = numVal('e-braco-dir-rel');
+  const bracoEsqRel = numVal('e-braco-esq-rel');
+  const bracoDirCon = numVal('e-braco-dir-con');
+  const bracoEsqCon = numVal('e-braco-esq-con');
+  const braco = numVal('e-braco') || bracoDirRel || bracoEsqRel;
+
+  const coxaDir = numVal('e-coxa-dir');
   const coxaEsq = numVal('e-coxa-esq');
-  const panturrilha = numVal('e-panturrilha');
-  const panturrilhaEsq = numVal('e-panturrilha-esq');
+  const coxa = numVal('e-coxa') || coxaDir || coxaEsq;
+
+  const pantDir = numVal('e-panturrilha-dir');
+  const pantEsq = numVal('e-panturrilha-esq');
+  const panturrilha = numVal('e-panturrilha') || pantDir || pantEsq;
 
   let bf = numVal('e-bf');
+  let bfOrigem = bf > 0 ? (pdfTempAvaliacao ? 'Laudo / PDF' : 'Manual / Bioimpedância') : '';
   if (!bf && altura > 0 && pescoco > 0 && cintura > 0) {
     const bfCasa = calcularGorduraMarinhaEUA(db.perfil.sexo, altura, pescoco, cintura, quadril);
-    if (bfCasa) bf = bfCasa;
+    if (bfCasa) {
+      bf = bfCasa;
+      bfOrigem = 'Fórmula Marinha EUA (Casa)';
+    }
   }
 
   const bfClass = strVal('e-bf-class');
   const massaGorda = numVal('e-massa-gorda') || (peso && bf ? Number((peso * (bf / 100)).toFixed(1)) : 0);
   const massaMagra = numVal('e-massa-magra') || (peso && bf ? Number((peso - massaGorda).toFixed(1)) : 0);
   const massaResidual = numVal('e-massa-residual');
+  const imc = numVal('e-imc') || (peso && altura ? Number((peso / Math.pow(altura / 100, 2)).toFixed(1)) : 0);
+  const imcClass = strVal('e-imc-class') || (imc ? classificarIMC(imc) : '');
+  const rcq = numVal('e-rcq') || (cintura && quadril ? Number((cintura / quadril).toFixed(2)) : 0);
+  const rcqRisco = strVal('e-rcq-risco');
   const cmb = numVal('e-cmb');
+  const cmbClass = strVal('e-cmb-class');
   const densidade = numVal('e-densidade');
   const somaDobras = numVal('e-soma-dobras');
-  const obs = strVal('e-obs-avaliacao');
 
   const dobras = {
     tricipital: numVal('e-dobra-tricipital'),
@@ -1574,11 +1969,17 @@ async function registrarAvaliacao() {
     altura,
     pescoco,
     bf,
+    bfOrigem,
     bfClass,
     massaMagra,
     massaGorda,
     massaResidual,
+    imc,
+    imcClass,
+    rcq,
+    rcqRisco,
     cmb,
+    cmbClass,
     densidade,
     somaDobras,
     cintura,
@@ -1587,15 +1988,17 @@ async function registrarAvaliacao() {
     torax,
     ombro,
     braco,
-    bracoEsq,
-    bracoDirCont,
-    bracoEsqCont,
+    bracoDirRel,
+    bracoEsqRel,
+    bracoDirCon,
+    bracoEsqCon,
     coxa,
+    coxaDir,
     coxaEsq,
     panturrilha,
-    panturrilhaEsq,
+    panturrilhaDir: pantDir,
+    panturrilhaEsq: pantEsq,
     dobras,
-    obs,
     pdfNome: pdfTempAvaliacao ? pdfTempAvaliacao.nome : '',
     pdfDataUrl: pdfTempAvaliacao ? pdfTempAvaliacao.dataUrl : '',
     fotos: fotosCopia
@@ -1622,12 +2025,11 @@ async function registrarAvaliacao() {
       trainer_id: isPerfilGestor() ? currentProfile?.id : null,
       weight: pesoFinal,
       body_fat: bf,
-      notes: `[${origem.toUpperCase()}] Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm${obs ? ' | ' + obs : ''}`,
+      notes: `[${origem.toUpperCase()}] Cintura: ${cintura}cm | Quadril: ${quadril}cm | Braço: ${braco}cm`,
       recorded_at: data
     });
   }
 
-  // Limpa formulário e anexos temporários
   fotosTempAvaliacao = {};
   pdfTempAvaliacao = null;
   ['frente', 'dir', 'esq', 'costas'].forEach(a => {
@@ -1643,21 +2045,26 @@ async function registrarAvaliacao() {
 
   [
     'e-peso', 'e-pescoco', 'e-cintura', 'e-abdomen', 'e-quadril', 'e-torax', 'e-ombro',
-    'e-braco', 'e-braco-esq', 'e-braco-dir-cont', 'e-braco-esq-cont',
-    'e-coxa', 'e-coxa-esq', 'e-panturrilha', 'e-panturrilha-esq',
+    'e-braco', 'e-braco-dir-rel', 'e-braco-esq-rel', 'e-braco-dir-con', 'e-braco-esq-con',
+    'e-coxa', 'e-coxa-dir', 'e-coxa-esq', 'e-panturrilha', 'e-panturrilha-dir', 'e-panturrilha-esq',
     'e-bf', 'e-bf-class', 'e-massa-magra', 'e-massa-gorda', 'e-massa-residual',
-    'e-cmb', 'e-densidade', 'e-soma-dobras',
+    'e-imc', 'e-imc-class', 'e-rcq', 'e-rcq-risco', 'e-cmb', 'e-cmb-class', 'e-densidade', 'e-soma-dobras',
     'e-dobra-tricipital', 'e-dobra-subescapular', 'e-dobra-axilar',
     'e-dobra-toracica', 'e-dobra-abdominal', 'e-dobra-suprailiaca', 'e-dobra-coxa',
-    'e-obs-avaliacao', 'e-pdf-file'
+    'pdf-input-avaliacao'
   ].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.value = '';
+    if (el) {
+      el.value = '';
+      if (el.dataset) el.dataset.manual = '';
+    }
   });
 
   const statusPdf = document.getElementById('status-pdf');
+  const anexoStatusPdf = document.getElementById('pdf-anexo-status');
   const summaryPdf = document.getElementById('ai-extract-summary');
-  if (statusPdf) statusPdf.textContent = 'Nenhum PDF selecionado ainda. Opcional para medições feitas em casa.';
+  if (statusPdf) statusPdf.textContent = 'Nenhum PDF selecionado ainda.';
+  if (anexoStatusPdf) anexoStatusPdf.innerHTML = '';
   if (summaryPdf) {
     summaryPdf.classList.remove('visible');
     summaryPdf.innerHTML = '';
@@ -1692,13 +2099,9 @@ function renderizarAvaliacoes() {
   const altM = db.perfil.altura ? Number(db.perfil.altura) / 100 : 0;
 
   if (!temAv) {
-    document.getElementById('calc-tmb').textContent = '-- kcal';
-    document.getElementById('calc-gasto').textContent = '-- kcal';
-    document.getElementById('calc-imc-status').textContent = '--';
-    const sugEl = document.getElementById('calc-macros-sugestao');
-    if (sugEl) sugEl.textContent = '--';
+    atualizarCardsCalculadoraMetabolica(0, 0, 0, '');
     document.getElementById('historico-avaliacoes').innerHTML =
-      '<tr><td colspan="9" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
+      '<tr><td colspan="10" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
     const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
     if (sel1 && sel2) {
       sel1.innerHTML = '<option value="">Sem avaliações</option>';
@@ -1714,30 +2117,9 @@ function renderizarAvaliacoes() {
   }
 
   const u = db.avaliacoes[db.avaliacoes.length - 1];
-  const altEfetiva = u.altura ? Number(u.altura) / 100 : altM;
-
-  if (altEfetiva > 0 && db.perfil.idade) {
-    const tmb = db.perfil.sexo === 'masculino'
-      ? (10 * u.peso) + (6.25 * (altEfetiva * 100)) - (5 * Number(db.perfil.idade)) + 5
-      : (10 * u.peso) + (6.25 * (altEfetiva * 100)) - (5 * Number(db.perfil.idade)) - 161;
-    document.getElementById('calc-tmb').textContent = `${Math.round(tmb)} kcal`;
-    document.getElementById('calc-gasto').textContent = `${Math.round(tmb * 1.55)} kcal`;
-  } else {
-    document.getElementById('calc-tmb').textContent = '-- kcal';
-    document.getElementById('calc-gasto').textContent = '-- kcal';
-  }
-
-  if (altEfetiva > 0) {
-    const imc = u.peso / (altEfetiva * altEfetiva);
-    document.getElementById('calc-imc-status').textContent = `${imc.toFixed(1)} (${classificarIMC(imc)})`;
-  } else {
-    document.getElementById('calc-imc-status').textContent = '--';
-  }
-
-  const sugEl = document.getElementById('calc-macros-sugestao');
-  if (sugEl && u.peso > 0) {
-    sugEl.textContent = `${Math.round(u.peso * 2.0)}g Prot • ${Math.round(u.peso * 35)}ml`;
-  }
+  const altEfetivaCm = u.altura ? Number(u.altura) : (Number(db.perfil.altura) || 0);
+  const origemTxt = u.bfOrigem || (u.origem === 'profissional' || u.pdfNome ? 'Laudo / Profissional' : 'Medição em Casa');
+  atualizarCardsCalculadoraMetabolica(u.peso, altEfetivaCm, u.bf || 0, origemTxt);
 
   document.getElementById('historico-avaliacoes').innerHTML = db.avaliacoes
     .map((av, idx) => ({ av, idx }))
@@ -1745,29 +2127,32 @@ function renderizarAvaliacoes() {
     .map(({ av, idx }) => {
       const qtdFotos = av.fotos ? Object.keys(av.fotos).filter(k => av.fotos[k]).length : 0;
       const mMagra = av.massaMagra || (av.bf ? Number((av.peso * (1 - av.bf / 100)).toFixed(1)) : 0);
-      const aM = av.altura ? Number(av.altura) / 100 : altEfetiva;
+      const aM = av.altura ? Number(av.altura) / 100 : altM;
+      const imcVal = av.imc || (aM > 0 ? Number((av.peso / (aM * aM)).toFixed(1)) : 0);
+      const rcqVal = av.rcq || (av.cintura && av.quadril ? Number((av.cintura / av.quadril).toFixed(2)) : 0);
+      const cinturaRcqTxt = av.cintura
+        ? `${av.cintura} cm${rcqVal ? ' • ' + rcqVal.toFixed(2) : ''}`
+        : (rcqVal ? rcqVal.toFixed(2) : '--');
+
       const badgeOrigem = av.origem === 'profissional' || av.pdfNome
-        ? '<span class="badge-emerald">🩺 Profissional/PDF</span>'
+        ? '<span class="badge-emerald">🩺 Completo/PDF</span>'
         : '<span class="badge-emerald">🏠 Casa</span>';
-      const pdfLink = av.pdfNome
-        ? `<button type="button" class="pdf-attachment-badge" onclick="abrirPdfAnexoAvaliacao(${idx})" title="${av.pdfNome}">📄 PDF</button>`
-        : '';
+      const pdfCell = av.pdfNome
+        ? `<button type="button" class="pdf-attachment-badge" onclick="abrirPdfAnexoAvaliacao(${idx})" title="${escapeHtml(av.pdfNome)}">📄 Ver PDF</button>`
+        : '<span class="text-muted">--</span>';
 
       return `
         <tr>
-          <td>${av.data}</td>
+          <td>${escapeHtml(av.data)}</td>
           <td>${badgeOrigem}</td>
           <td><strong>${av.peso.toFixed(1)} kg</strong></td>
           <td>${av.bf ? av.bf.toFixed(1) + '%' : '--'}</td>
           <td>${mMagra ? mMagra.toFixed(1) + ' kg' : '--'}</td>
-          <td>${aM > 0 ? (av.peso / (aM * aM)).toFixed(1) : '--'}</td>
-          <td>${av.cintura ? av.cintura + ' cm' : '--'}</td>
-          <td>${av.cintura && av.quadril ? (av.cintura / av.quadril).toFixed(2) : '--'}</td>
-          <td style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <span>${qtdFotos} foto(s)</span>
-            ${pdfLink}
-            <button type="button" class="btn-danger-sm" onclick="excluirAvaliacao(${idx})">✕</button>
-          </td>
+          <td>${imcVal ? imcVal.toFixed(1) : '--'}</td>
+          <td>${cinturaRcqTxt}</td>
+          <td>${qtdFotos} foto(s)</td>
+          <td>${pdfCell}</td>
+          <td><button type="button" class="btn-danger-sm" onclick="excluirAvaliacao(${idx})">✕</button></td>
         </tr>
       `;
     }).join('');
@@ -1782,6 +2167,70 @@ function renderizarAvaliacoes() {
     gerarComparativo();
   }
   atualizarSelectsComparativoGaleria();
+}
+
+function enviarAvaliacaoWhatsApp() {
+  if (!db.avaliacoes || db.avaliacoes.length === 0) {
+    return alert('Registre pelo menos uma avaliação física antes de enviar pelo WhatsApp.');
+  }
+  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  const mMagra = u.massaMagra || (u.bf ? (u.peso * (1 - u.bf / 100)) : 0);
+  const mGorda = u.massaGorda || (u.bf ? (u.peso * (u.bf / 100)) : 0);
+  const linhas = [
+    `*V3 FITNESS — RESUMO DA AVALIAÇÃO FÍSICA* 📏`,
+    `👤 *Atleta:* ${db.perfil.nome}`,
+    `📅 *Data:* ${formatarDataBR(u.data)} (${u.origem === 'profissional' ? 'Completa/Laudo' : 'Casa'})`,
+    ``,
+    `⚖️ *Peso:* ${u.peso.toFixed(1)} kg`
+  ];
+  if (u.bf) linhas.push(`🔥 *% Gordura:* ${u.bf.toFixed(1)}%`);
+  if (mMagra) linhas.push(`💪 *Massa Magra:* ${mMagra.toFixed(1)} kg`);
+  if (mGorda) linhas.push(`📉 *Massa Gorda:* ${mGorda.toFixed(1)} kg`);
+  if (u.cintura) linhas.push(`📐 *Cintura:* ${u.cintura} cm`);
+  if (u.quadril) linhas.push(`📐 *Quadril:* ${u.quadril} cm`);
+  if (u.braco) linhas.push(`💪 *Braço:* ${u.braco} cm`);
+  linhas.push(``);
+  linhas.push(`_Gerado pela plataforma V3 Fitness._`);
+  abrirLinkWhatsApp(linhas.join('\n'));
+}
+
+function exportarAvaliacaoPDF() {
+  if (!db.avaliacoes || db.avaliacoes.length === 0) {
+    return alert('Registre pelo menos uma avaliação física antes de exportar o PDF.');
+  }
+  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  const mMagra = u.massaMagra || (u.bf ? (u.peso * (1 - u.bf / 100)) : 0);
+  const mGorda = u.massaGorda || (u.bf ? (u.peso * (u.bf / 100)) : 0);
+  const html = `
+    <div style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+      <h2 style="color:#073b3a; margin-bottom:4px;">V3 FITNESS — FICHA DE AVALIAÇÃO FÍSICA</h2>
+      <p style="font-size:13px; color:#475569; margin-bottom:16px;">
+        <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} | <strong>Data:</strong> ${formatarDataBR(u.data)} | <strong>Modo:</strong> ${u.origem === 'profissional' ? 'Completo / Nutricionista' : 'Medição em Casa'}
+      </p>
+      <table style="width:100%; border-collapse:collapse; font-size:13px; margin-bottom:16px;">
+        <tr style="background:#073b3a; color:#fff;">
+          <th style="padding:8px;">Peso</th>
+          <th style="padding:8px;">% Gordura</th>
+          <th style="padding:8px;">Massa Magra</th>
+          <th style="padding:8px;">Massa Gorda</th>
+          <th style="padding:8px;">Cintura</th>
+          <th style="padding:8px;">Quadril</th>
+        </tr>
+        <tr style="text-align:center; border-bottom:1px solid #cbd5e1;">
+          <td style="padding:8px;"><strong>${u.peso.toFixed(1)} kg</strong></td>
+          <td style="padding:8px;">${u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
+          <td style="padding:8px;">${mMagra ? mMagra.toFixed(1) + ' kg' : '--'}</td>
+          <td style="padding:8px;">${mGorda ? mGorda.toFixed(1) + ' kg' : '--'}</td>
+          <td style="padding:8px;">${u.cintura ? u.cintura + ' cm' : '--'}</td>
+          <td style="padding:8px;">${u.quadril ? u.quadril + ' cm' : '--'}</td>
+        </tr>
+      </table>
+      <p style="font-size:12.5px; color:#334155;">
+        <strong>Demais Medidas:</strong> Pescoço: ${u.pescoco || '--'} cm | Abdômen: ${u.abdomen || '--'} cm | Tórax: ${u.torax || '--'} cm | Braço: ${u.braco || '--'} cm | Coxa: ${u.coxa || '--'} cm | Panturrilha: ${u.panturrilha || '--'} cm
+      </p>
+    </div>
+  `;
+  gerarArquivoPDFDireto(html, `v3-avaliacao-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}-${u.data}.pdf`);
 }
 
 function gerarComparativo() {
@@ -1845,9 +2294,42 @@ function gerarComparativo() {
   `;
 }
 
-// ================= COMPARTILHAMENTO WHATSAPP & PDF DO COMPARATIVO =================
-function abrirLinkWhatsApp(textoMensagem) {
-  const telLimpo = (db.perfil.telefone || '').replace(/\D/g, '');
+// ================= COMPARTILHAMENTO WHATSAPP & EXPORTAÇÃO PDF DIRETA =================
+function gerarArquivoPDFDireto(htmlConteudo, nomeArquivo) {
+  if (typeof window.html2pdf === 'function') {
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.left = '-9999px';
+    container.style.top = '0';
+    container.style.width = '800px';
+    container.style.background = '#ffffff';
+    container.innerHTML = htmlConteudo;
+    document.body.appendChild(container);
+
+    window.html2pdf()
+      .set({
+        margin: 10,
+        filename: nomeArquivo,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      })
+      .from(container)
+      .save()
+      .then(() => {
+        document.body.removeChild(container);
+      })
+      .catch(() => {
+        document.body.removeChild(container);
+        window.print();
+      });
+  } else {
+    window.print();
+  }
+}
+
+function abrirLinkWhatsAppDireto(telefone, textoMensagem) {
+  const telLimpo = (telefone || '').replace(/\D/g, '');
   const telComDDI = telLimpo
     ? (telLimpo.startsWith('55') ? telLimpo : '55' + telLimpo)
     : '';
@@ -1855,6 +2337,21 @@ function abrirLinkWhatsApp(textoMensagem) {
     ? `https://wa.me/${telComDDI}?text=${encodeURIComponent(textoMensagem)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(textoMensagem)}`;
   window.open(url, '_blank');
+}
+
+function abrirLinkWhatsApp(textoMensagem) {
+  abrirLinkWhatsAppDireto(db.perfil.telefone || '', textoMensagem);
+}
+
+function abrirWhatsAppAlunoAtivo() {
+  const tel = (db.perfil.telefone || '').trim();
+  if (!tel) {
+    alert('Este atleta ainda não possui telefone/WhatsApp cadastrado. Preencha o campo na aba Perfil & Anamnese.');
+    const btnPerfil = document.querySelector("[onclick*='perfil']");
+    if (btnPerfil) btnPerfil.click();
+    return;
+  }
+  abrirLinkWhatsAppDireto(tel, `Olá ${db.perfil.nome}! Aqui é da equipe V3 Fitness.`);
 }
 
 function compartilharComparativoWhatsApp() {
@@ -1895,6 +2392,67 @@ function compartilharComparativoWhatsApp() {
   abrirLinkWhatsApp(linhas.join('\n'));
 }
 
+function baixarComparativoPDFDireto() {
+  if (!db.avaliacoes || db.avaliacoes.length === 0) {
+    return alert('Registre pelo menos uma avaliação física antes de baixar o PDF.');
+  }
+  gerarComparativo();
+  const av1 = db.avaliacoes[Number(document.getElementById('comp-av1').value)] || db.avaliacoes[0];
+  const av2 = db.avaliacoes[Number(document.getElementById('comp-av2').value)] || db.avaliacoes[db.avaliacoes.length - 1];
+  const diffP = (av2.peso - av1.peso).toFixed(1);
+  const diffBf = (av2.bf - av1.bf).toFixed(1);
+  const mm1 = av1.massaMagra || (av1.bf ? av1.peso * (1 - av1.bf / 100) : 0);
+  const mm2 = av2.massaMagra || (av2.bf ? av2.peso * (1 - av2.bf / 100) : 0);
+  const diffMm = (mm2 - mm1).toFixed(1);
+  const diffC = (av2.cintura - av1.cintura).toFixed(1);
+
+  const html = `
+    <div style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+      <h2 style="color:#073b3a; margin-bottom:4px;">V3 FITNESS — COMPARATIVO DE EVOLUÇÃO FÍSICA</h2>
+      <p style="font-size:13px; color:#475569; margin-bottom:16px;">
+        <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} | <strong>Período:</strong> ${formatarDataBR(av1.data)} (${av1.peso} kg) ➔ ${formatarDataBR(av2.data)} (${av2.peso} kg)
+      </p>
+      <table style="width:100%; border-collapse:collapse; font-size:13px; margin-bottom:18px;">
+        <thead>
+          <tr style="background:#073b3a; color:#fff;">
+            <th style="padding:8px; text-align:left;">Indicador</th>
+            <th style="padding:8px;">Antes (${formatarDataBR(av1.data)})</th>
+            <th style="padding:8px;">Depois (${formatarDataBR(av2.data)})</th>
+            <th style="padding:8px;">Variação</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom:1px solid #cbd5e1;">
+            <td style="padding:8px;"><strong>Peso Corporal</strong></td>
+            <td style="padding:8px; text-align:center;">${av1.peso.toFixed(1)} kg</td>
+            <td style="padding:8px; text-align:center;">${av2.peso.toFixed(1)} kg</td>
+            <td style="padding:8px; text-align:center;"><strong>${diffP > 0 ? '+' : ''}${diffP} kg</strong></td>
+          </tr>
+          <tr style="border-bottom:1px solid #cbd5e1; background:#f8fafc;">
+            <td style="padding:8px;"><strong>% Gordura</strong></td>
+            <td style="padding:8px; text-align:center;">${av1.bf ? av1.bf.toFixed(1) + '%' : '--'}</td>
+            <td style="padding:8px; text-align:center;">${av2.bf ? av2.bf.toFixed(1) + '%' : '--'}</td>
+            <td style="padding:8px; text-align:center;"><strong>${diffBf > 0 ? '+' : ''}${diffBf}%</strong></td>
+          </tr>
+          <tr style="border-bottom:1px solid #cbd5e1;">
+            <td style="padding:8px;"><strong>Massa Magra</strong></td>
+            <td style="padding:8px; text-align:center;">${mm1 ? mm1.toFixed(1) + ' kg' : '--'}</td>
+            <td style="padding:8px; text-align:center;">${mm2 ? mm2.toFixed(1) + ' kg' : '--'}</td>
+            <td style="padding:8px; text-align:center;"><strong>${diffMm > 0 ? '+' : ''}${diffMm} kg</strong></td>
+          </tr>
+          <tr style="border-bottom:1px solid #cbd5e1; background:#f8fafc;">
+            <td style="padding:8px;"><strong>Cintura</strong></td>
+            <td style="padding:8px; text-align:center;">${av1.cintura ? av1.cintura + ' cm' : '--'}</td>
+            <td style="padding:8px; text-align:center;">${av2.cintura ? av2.cintura + ' cm' : '--'}</td>
+            <td style="padding:8px; text-align:center;"><strong>${diffC > 0 ? '+' : ''}${diffC} cm</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `;
+  gerarArquivoPDFDireto(html, `v3-comparativo-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.pdf`);
+}
+
 function imprimirComparativoPDF() {
   if (!db.avaliacoes || db.avaliacoes.length === 0) {
     return alert('Registre pelo menos uma avaliação física antes de gerar o PDF.');
@@ -1914,8 +2472,9 @@ function imprimirComparativoPDF() {
 function compartilharRelatorioWhatsApp() {
   const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
   const mm = u ? (u.massaMagra ? u.massaMagra.toFixed(1) + ' kg' : (u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--')) : '--';
+  const nomePeriodo = periodoRelatorioAtual === 'diario' ? 'Diário' : periodoRelatorioAtual === 'mensal' ? 'Mensal (30d)' : 'Semanal (7d)';
   const msg = [
-    `*V3 FITNESS — RELATÓRIO DE ACOMPANHAMENTO* 📋`,
+    `*V3 FITNESS — RELATÓRIO ${nomePeriodo.toUpperCase()}* 📋`,
     `👤 *Atleta:* ${db.perfil.nome}`,
     `🎯 *Objetivo:* ${db.perfil.objetivos || 'Evolução Física'}`,
     ``,
@@ -1941,7 +2500,7 @@ function atualizarSelectsComparativoGaleria() {
     box.innerHTML = '<div class="text-muted" style="grid-column: 1 / -1; font-size:13px;">Publique fotos na aba <strong>Evolução Corporal</strong> para compará-las aqui lado a lado.</div>';
     return;
   }
-  const opts = db.galeria.map((g, idx) => `<option value="${idx}">${g.data} — ${g.angulo} (${g.peso} kg)</option>`).join('');
+  const opts = db.galeria.map((g, idx) => `<option value="${idx}">${g.data} — ${escapeHtml(g.angulo)} (${escapeHtml(g.peso)} kg)</option>`).join('');
   s1.innerHTML = opts;
   s2.innerHTML = opts;
   s1.value = db.galeria.length > 1 ? db.galeria.length - 1 : 0;
@@ -1959,13 +2518,13 @@ function gerarComparativoGaleria() {
   if (!g1 || !g2) return;
   box.innerHTML = `
     <div class="card">
-      <span class="badge-emerald">ANTES • ${g1.angulo}</span>
-      <p class="text-muted" style="margin:6px 0;">Data: <strong>${g1.data}</strong> • Peso: <strong>${g1.peso} kg</strong></p>
+      <span class="badge-emerald">ANTES • ${escapeHtml(g1.angulo)}</span>
+      <p class="text-muted" style="margin:6px 0;">Data: <strong>${escapeHtml(g1.data)}</strong> • Peso: <strong>${escapeHtml(g1.peso)} kg</strong></p>
       <img src="${g1.foto}" class="galeria-img" style="margin-bottom:0;">
     </div>
     <div class="card">
-      <span class="badge-emerald">DEPOIS • ${g2.angulo}</span>
-      <p class="text-muted" style="margin:6px 0;">Data: <strong>${g2.data}</strong> • Peso: <strong>${g2.peso} kg</strong></p>
+      <span class="badge-emerald">DEPOIS • ${escapeHtml(g2.angulo)}</span>
+      <p class="text-muted" style="margin:6px 0;">Data: <strong>${escapeHtml(g2.data)}</strong> • Peso: <strong>${escapeHtml(g2.peso)} kg</strong></p>
       <img src="${g2.foto}" class="galeria-img" style="margin-bottom:0;">
     </div>
   `;
@@ -2019,6 +2578,7 @@ function renderizarAnalitico(dias = 365) {
 }
 
 function coletarResumoDadosParaIA() {
+  const hoje = obterDataHojeISO();
   const avs = (db.avaliacoes || []).map(a => ({
     data: a.data,
     origem: a.origem || 'casa',
@@ -2046,7 +2606,7 @@ function coletarResumoDadosParaIA() {
     tempoMin: c.tempo,
     fc: c.fc
   }));
-  const refeicoes = (db.refeicoes || []).map(r => ({
+  const refeicoes = (db.refeicoes || []).filter(r => (r.data || hoje) === hoje).map(r => ({
     refeicao: r.refeicao,
     alimento: r.alimento,
     kcal: r.kcal,
@@ -2075,7 +2635,7 @@ function coletarResumoDadosParaIA() {
     historicoTreinosRecentes: (db.historicoTreinos || []).slice(0, 15),
     corridasRecentes: corridas,
     alimentacaoHoje: {
-      aguaMl: db.aguaHoje,
+      aguaMl: obterAguaNaData(hoje),
       refeicoes
     },
     agendaProxima: (db.calendario || []).filter(ev => !ev.concluido).slice(0, 10),
@@ -2121,18 +2681,17 @@ async function executarDiagnosticoIA() {
 
 function formatarTextoIA(texto) {
   if (!texto) return '';
-  return String(texto)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+  return escapeHtml(texto)
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/\n/g, '<br>');
 }
 
 function gerarAnaliseIA() {
+  const hoje = obterDataHojeISO();
   const temAv = db.avaliacoes && db.avaliacoes.length > 0;
   const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
-  const protHoje = db.refeicoes.reduce((a, r) => a + r.prot, 0);
+  const protHoje = db.refeicoes.filter(r => (r.data || hoje) === hoje).reduce((a, r) => a + r.prot, 0);
+  const aguaHojeVal = obterAguaNaData(hoje);
   const totalKm = db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1);
   const compTxt = u
     ? `Peso em <strong>${u.peso} kg</strong>${u.bf ? ` com <strong>${u.bf}%</strong> de gordura corporal` : ''}.`
@@ -2165,10 +2724,10 @@ function gerarAnaliseIA() {
             return `
               <div style="padding:10px 12px; border-radius:8px; border-left:3px solid ${corRisco}; background:rgba(255,255,255,0.03); margin-bottom:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <strong>${r.titulo}</strong>
+                  <strong>${escapeHtml(r.titulo)}</strong>
                   <span style="font-size:11px; font-weight:700; color:${corRisco};">${labelRisco}</span>
                 </div>
-                <p class="text-muted" style="font-size:12.5px; margin-top:4px;">${r.detalhe}</p>
+                <p class="text-muted" style="font-size:12.5px; margin-top:4px;">${escapeHtml(r.detalhe)}</p>
               </div>
             `;
           }).join('')
@@ -2179,20 +2738,20 @@ function gerarAnaliseIA() {
           <div style="display:grid; gap:10px; margin-top:12px;">
             <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03);">
               <strong>📐 Composição Corporal & Evolução</strong>
-              <p class="text-muted" style="margin-top:4px; font-size:13px;">${diag.analiseTreinador.composicaoCorporal || '-'}</p>
+              <p class="text-muted" style="margin-top:4px; font-size:13px;">${escapeHtml(diag.analiseTreinador.composicaoCorporal || '-')}</p>
             </div>
             <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03);">
               <strong>🏋️ Carga, Volume, Fadiga (RPE) & Lesões</strong>
-              <p class="text-muted" style="margin-top:4px; font-size:13px;">${diag.analiseTreinador.cargaEFadiga || '-'}</p>
+              <p class="text-muted" style="margin-top:4px; font-size:13px;">${escapeHtml(diag.analiseTreinador.cargaEFadiga || '-')}</p>
             </div>
             <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03);">
               <strong>🥗 Nutrição (g/kg) & Recuperação</strong>
-              <p class="text-muted" style="margin-top:4px; font-size:13px;">${diag.analiseTreinador.nutricaoERecuperacao || '-'}</p>
+              <p class="text-muted" style="margin-top:4px; font-size:13px;">${escapeHtml(diag.analiseTreinador.nutricaoERecuperacao || '-')}</p>
             </div>
             <div style="padding:12px; border-radius:8px; border:1px solid rgba(16,185,129,0.3); background:rgba(16,185,129,0.06);">
               <strong>🎯 Ajustes Técnicos Recomendados ao Treinador</strong>
               <ul style="margin:6px 0 0 18px; font-size:13px;">
-                ${(diag.analiseTreinador.ajustesSugeridos || []).map(item => `<li style="margin-bottom:4px;">${item}</li>`).join('')}
+                ${(diag.analiseTreinador.ajustesSugeridos || []).map(item => `<li style="margin-bottom:4px;">${escapeHtml(item)}</li>`).join('')}
               </ul>
             </div>
           </div>
@@ -2202,19 +2761,19 @@ function gerarAnaliseIA() {
             <div style="padding:12px; border-radius:8px; background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.25);">
               <strong>✅ O que está funcionando bem</strong>
               <ul style="margin:6px 0 0 18px; font-size:13px;">
-                ${(diag.analiseAluno?.pontosFortes || []).map(item => `<li style="margin-bottom:4px;">${item}</li>`).join('')}
+                ${(diag.analiseAluno?.pontosFortes || []).map(item => `<li style="margin-bottom:4px;">${escapeHtml(item)}</li>`).join('')}
               </ul>
             </div>
             <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03);">
               <strong>⚠️ Pontos de Atenção</strong>
               <ul style="margin:6px 0 0 18px; font-size:13px;">
-                ${(diag.analiseAluno?.pontosMelhoria || []).map(item => `<li style="margin-bottom:4px;">${item}</li>`).join('')}
+                ${(diag.analiseAluno?.pontosMelhoria || []).map(item => `<li style="margin-bottom:4px;">${escapeHtml(item)}</li>`).join('')}
               </ul>
             </div>
             <div style="padding:12px; border-radius:8px; background:rgba(255,255,255,0.03);">
               <strong>🚀 Plano de Ação para esta Semana</strong>
               <ol style="margin:6px 0 0 18px; font-size:13px;">
-                ${(diag.analiseAluno?.planoAcaoSemana || []).map(item => `<li style="margin-bottom:4px;">${item}</li>`).join('')}
+                ${(diag.analiseAluno?.planoAcaoSemana || []).map(item => `<li style="margin-bottom:4px;">${escapeHtml(item)}</li>`).join('')}
               </ol>
             </div>
           </div>
@@ -2225,16 +2784,16 @@ function gerarAnaliseIA() {
           <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
             <div>
               <span style="display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; color:#fff; background:${corStatus};">
-                ${diag.statusGeral || 'Diagnóstico Concluído'} • Nota ${diag.score ?? '--'}/100
+                ${escapeHtml(diag.statusGeral || 'Diagnóstico Concluído')} • Nota ${diag.score ?? '--'}/100
               </span>
-              <small class="text-muted" style="display:block; margin-top:4px;">Gerado em ${diag.geradoEm || 'agora'}</small>
+              <small class="text-muted" style="display:block; margin-top:4px;">Gerado em ${escapeHtml(diag.geradoEm || 'agora')}</small>
             </div>
             <div style="display:flex; gap:6px;">
               <button type="button" class="${abaVisaoDiagnosticoIA === 'aluno' ? 'btn-concluir' : 'btn-outline'}" style="padding:6px 12px; font-size:12px;" onclick="alternarVisaoDiagnosticoIA('aluno')">🏃 Visão do Aluno</button>
               <button type="button" class="${abaVisaoDiagnosticoIA === 'treinador' ? 'btn-concluir' : 'btn-outline'}" style="padding:6px 12px; font-size:12px;" onclick="alternarVisaoDiagnosticoIA('treinador')">📋 Parecer Técnico (Treinador)</button>
             </div>
           </div>
-          <p style="font-size:13.5px; margin-bottom:12px;">${diag.resumoExecutivo || ''}</p>
+          <p style="font-size:13.5px; margin-bottom:12px;">${escapeHtml(diag.resumoExecutivo || '')}</p>
           <div style="margin-bottom:12px;">
             <strong style="display:block; margin-bottom:6px; font-size:13px;">🛡️ Radar de Riscos e Alertas</strong>
             ${riscosHtml}
@@ -2248,7 +2807,7 @@ function gerarAnaliseIA() {
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
         <div>
           • <strong>Composição Atual:</strong> ${compTxt}<br>
-          • <strong>Aderência Nutricional:</strong> Consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt || 150}g) e <strong>${db.aguaHoje}ml</strong> de água.<br>
+          • <strong>Aderência Nutricional:</strong> Consumiu <strong>${protHoje}g</strong> de proteína hoje (meta: ${db.perfil.metaProt || 150}g) e <strong>${aguaHojeVal}ml</strong> de água.<br>
           • <strong>Volume de Treino:</strong> ${db.historicoTreinos.length} sessões de força concluídas e ${totalKm} km acumulados na corrida.
         </div>
       </div>
@@ -2416,12 +2975,48 @@ function enviarAgendaWhatsApp() {
     `👤 *Atleta:* ${db.perfil.nome}`,
     ``,
     ...pendentes.slice(0, 12).map(ev =>
-      `• *${ev.data}${ev.hora ? ' às ' + ev.hora : ''}* — ${ev.tipo}: ${ev.titulo}${ev.local ? ' (' + ev.local + ')' : ''}`
+      `• *${formatarDataBR(ev.data)}${ev.hora ? ' às ' + ev.hora : ''}* — ${ev.tipo}: ${ev.titulo}${ev.local ? ' (' + ev.local + ')' : ''}`
     ),
     ``,
     `_Enviado via V3 Fitness_`
   ];
   abrirLinkWhatsApp(linhas.join('\n'));
+}
+
+function exportarAgendaPDF() {
+  const todos = Array.isArray(db.calendario) ? db.calendario : [];
+  if (!todos.length) {
+    return alert('Agende pelo menos uma atividade antes de exportar a agenda em PDF.');
+  }
+  const html = `
+    <div style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+      <h2 style="color:#073b3a; margin-bottom:4px;">V3 FITNESS — CRONOGRAMA E AGENDA</h2>
+      <p style="font-size:13px; color:#475569; margin-bottom:16px;">
+        <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} | <strong>Emitido em:</strong> ${formatarDataBR(obterDataHojeISO())}
+      </p>
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead>
+          <tr style="background:#073b3a; color:#ffffff;">
+            <th style="padding:8px; text-align:left;">Data / Hora</th>
+            <th style="padding:8px; text-align:left;">Tipo</th>
+            <th style="padding:8px; text-align:left;">Atividade</th>
+            <th style="padding:8px; text-align:center;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${todos.map((ev, i) => `
+            <tr style="background:${i % 2 === 0 ? '#f8fafc' : '#ffffff'}; border-bottom:1px solid #cbd5e1;">
+              <td style="padding:8px;">${formatarDataBR(ev.data)} ${ev.hora ? '• ' + escapeHtml(ev.hora) : ''}</td>
+              <td style="padding:8px;">${escapeHtml(ev.tipo)}</td>
+              <td style="padding:8px;"><strong>${escapeHtml(ev.titulo)}</strong> ${ev.local ? '(' + escapeHtml(ev.local) + ')' : ''}</td>
+              <td style="padding:8px; text-align:center;">${ev.concluido ? 'Concluído' : 'Pendente'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  gerarArquivoPDFDireto(html, `v3-agenda-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.pdf`);
 }
 
 function renderizarCalendario() {
@@ -2439,7 +3034,7 @@ function renderizarCalendario() {
   if (agConc) agConc.textContent = concluidos.length;
   if (agProx) {
     agProx.textContent = pendentes.length > 0
-      ? `${pendentes[0].data} • ${pendentes[0].titulo}`
+      ? `${formatarDataBR(pendentes[0].data)} • ${pendentes[0].titulo}`
       : 'Nenhum pendente';
   }
 
@@ -2447,7 +3042,7 @@ function renderizarCalendario() {
   if (!el) return;
   const filtroStatus = document.getElementById('cal-filtro-status')?.value || 'TODOS';
   const filtroTipo = document.getElementById('cal-filtro-tipo')?.value || 'TODOS';
-  const hojeStr = new Date().toISOString().split('T')[0];
+  const hojeStr = obterDataHojeISO();
 
   const filtrados = todos
     .map((ev, i) => ({ ev, i }))
@@ -2461,7 +3056,7 @@ function renderizarCalendario() {
   el.innerHTML = filtrados.length
     ? filtrados.map(({ ev, i }) => {
         const atrasado = !ev.concluido && ev.data < hojeStr;
-        const dataFormatada = ev.hora ? `${ev.data} • ${ev.hora}` : ev.data;
+        const dataFormatada = ev.hora ? `${formatarDataBR(ev.data)} • ${escapeHtml(ev.hora)}` : formatarDataBR(ev.data);
         const statusTxt = ev.concluido
           ? '✅ Concluído'
           : atrasado
@@ -2470,10 +3065,10 @@ function renderizarCalendario() {
         return `
           <tr>
             <td>${dataFormatada}</td>
-            <td>${ev.tipo}</td>
+            <td>${escapeHtml(ev.tipo)}</td>
             <td style="${ev.concluido ? 'text-decoration:line-through;color:#71717a;' : ''}">
-              <strong>${ev.titulo}</strong> ${ev.local ? `<small class="text-muted">(${ev.local})</small>` : ''}
-              ${ev.obs ? `<div class="text-muted" style="font-size:12px;">${ev.obs}</div>` : ''}
+              <strong>${escapeHtml(ev.titulo)}</strong> ${ev.local ? `<small class="text-muted">(${escapeHtml(ev.local)})</small>` : ''}
+              ${ev.obs ? `<div class="text-muted" style="font-size:12px;">${escapeHtml(ev.obs)}</div>` : ''}
             </td>
             <td>${statusTxt}</td>
             <td style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -2486,9 +3081,10 @@ function renderizarCalendario() {
     : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma atividade agendada para este filtro.</td></tr>';
 }
 
-// ================= GAMIFICAÇÃO, RELATÓRIO & PERFIL =================
+// ================= GAMIFICAÇÃO, RELATÓRIOS & PERFIL =================
 function renderizarGamificacao() {
   const nivel = Math.floor(db.xp / 200) + 1;
+  const hoje = obterDataHojeISO();
   document.getElementById('side-nivel').textContent = `Nível ${nivel}`;
   document.getElementById('side-xp').textContent = `${db.xp} XP`;
   document.getElementById('side-xp-bar').style.width = `${((db.xp % 200) / 200) * 100}%`;
@@ -2497,7 +3093,7 @@ function renderizarGamificacao() {
     { nome: 'Primeiro Treino', desc: 'Registrou sua primeira sessão', ok: db.historicoTreinos.length >= 1 },
     { nome: 'Corredor Ativo', desc: 'Completou 1 corrida', ok: db.corridas.length >= 1 },
     { nome: 'Evolução Visual', desc: 'Publicou foto na galeria', ok: db.galeria.length >= 1 },
-    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: db.aguaHoje >= (Number(db.perfil.metaAgua) || 2500) },
+    { nome: 'Hidratação 100%', desc: 'Bateu a meta de água', ok: obterAguaNaData(hoje) >= (Number(db.perfil.metaAgua) || 2500) },
     { nome: 'Avaliação em Dia', desc: '2+ avaliações registradas', ok: db.avaliacoes.length >= 2 },
     { nome: 'Atleta Elite V3', desc: 'Alcançou 500 XP', ok: db.xp >= 500 }
   ];
@@ -2513,25 +3109,92 @@ function renderizarGamificacao() {
   `).join('');
 }
 
+function mudarPeriodoRelatorio(periodo) {
+  periodoRelatorioAtual = periodo || 'semanal';
+  renderizarRelatorio();
+}
+
 function renderizarRelatorio() {
   const el = document.getElementById('folha-impressao');
   if (!el) return;
+  const selPeriodo = document.getElementById('relatorio-periodo');
+  if (selPeriodo) selPeriodo.value = periodoRelatorioAtual;
+
+  const dRef = dataRotinaSelecionada || obterDataHojeISO();
+  const diasJanela = periodoRelatorioAtual === 'diario' ? 1 : periodoRelatorioAtual === 'mensal' ? 30 : 7;
+  const dataInicioJanela = deslocarDataISO(dRef, -(diasJanela - 1));
+  const tituloPeriodo = periodoRelatorioAtual === 'diario'
+    ? `Relatório Diário (${formatarDataBR(dRef)})`
+    : periodoRelatorioAtual === 'mensal'
+      ? `Relatório Mensal — 30 dias (${formatarDataBR(dataInicioJanela)} a ${formatarDataBR(dRef)})`
+      : `Relatório Semanal — 7 dias (${formatarDataBR(dataInicioJanela)} a ${formatarDataBR(dRef)})`;
+
   const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
   const mMagra = u
     ? (u.massaMagra ? u.massaMagra.toFixed(1) + ' kg' : (u.bf ? (u.peso * (1 - u.bf / 100)).toFixed(1) + ' kg' : '--'))
     : '--';
+
+  const treinosPeriodo = db.historicoTreinos.filter(h => h.data >= dataInicioJanela && h.data <= dRef);
+  const corridasPeriodo = db.corridas.filter(c => c.data >= dataInicioJanela && c.data <= dRef);
+  const kmPeriodo = corridasPeriodo.reduce((acc, c) => acc + c.distancia, 0);
+
+  let somaAgua = 0;
+  let somaProt = 0;
+  let somaKcal = 0;
+  for (let i = 0; i < diasJanela; i++) {
+    const diaI = deslocarDataISO(dRef, -i);
+    somaAgua += obterAguaNaData(diaI);
+    const refsDia = db.refeicoes.filter(r => (r.data || obterDataHojeISO()) === diaI);
+    somaProt += refsDia.reduce((acc, r) => acc + r.prot, 0);
+    somaKcal += refsDia.reduce((acc, r) => acc + r.kcal, 0);
+  }
+  const mediaAgua = Math.round(somaAgua / diasJanela);
+  const mediaProt = Math.round(somaProt / diasJanela);
+  const mediaKcal = Math.round(somaKcal / diasJanela);
+
   el.innerHTML = `
-    <h2>V3 FITNESS — RELATÓRIO OFICIAL DE ACOMPANHAMENTO</h2>
-    <p><strong>Atleta:</strong> ${db.perfil.nome} | <strong>Altura:</strong> ${db.perfil.altura ? db.perfil.altura + ' cm' : '--'} | <strong>Objetivo:</strong> ${db.perfil.objetivos || '-'}</p>
-    <table><tr><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>Cintura</th><th>XP Acumulado</th></tr>
-    <tr>
-      <td>${u ? u.peso.toFixed(1) + ' kg' : '--'}</td>
-      <td>${u && u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
-      <td>${mMagra}</td>
-      <td>${u && u.cintura ? u.cintura + ' cm' : '--'}</td>
-      <td>${db.xp} XP</td>
-    </tr></table>
+    <div style="border-bottom:2px solid #073b3a; padding-bottom:10px; margin-bottom:14px;">
+      <h2 style="margin-bottom:4px;">V3 FITNESS — RELATÓRIO OFICIAL DE ACOMPANHAMENTO</h2>
+      <p style="font-size:13px;"><strong>Período:</strong> ${tituloPeriodo}</p>
+    </div>
+    <p style="margin-bottom:12px;">
+      <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} |
+      <strong>Altura:</strong> ${db.perfil.altura ? db.perfil.altura + ' cm' : '--'} |
+      <strong>Objetivo:</strong> ${escapeHtml(db.perfil.objetivos || '-')}
+    </p>
+
+    <h4 style="margin:14px 0 8px;">1. Composição Corporal Atual</h4>
+    <table>
+      <tr><th>Peso</th><th>% Gordura</th><th>Massa Magra</th><th>Cintura</th><th>XP Acumulado</th></tr>
+      <tr>
+        <td>${u ? u.peso.toFixed(1) + ' kg' : '--'}</td>
+        <td>${u && u.bf ? u.bf.toFixed(1) + '%' : '--'}</td>
+        <td>${mMagra}</td>
+        <td>${u && u.cintura ? u.cintura + ' cm' : '--'}</td>
+        <td>${db.xp} XP</td>
+      </tr>
+    </table>
+
+    <h4 style="margin:16px 0 8px;">2. Consistência & Médias no Período</h4>
+    <table>
+      <tr><th>Treinos Realizados</th><th>Corrida Total</th><th>Média Calórica/Dia</th><th>Média Proteína/Dia</th><th>Média Hidratação/Dia</th></tr>
+      <tr>
+        <td>${treinosPeriodo.length} sessões</td>
+        <td>${kmPeriodo.toFixed(1)} km (${corridasPeriodo.length} corridas)</td>
+        <td>${mediaKcal} kcal</td>
+        <td>${mediaProt} g</td>
+        <td>${mediaAgua} ml</td>
+      </tr>
+    </table>
   `;
+}
+
+function baixarRelatorioPDF() {
+  renderizarRelatorio();
+  const el = document.getElementById('folha-impressao');
+  if (!el) return window.print();
+  const html = `<div style="font-family:Arial,sans-serif; padding:20px; color:#0f172a;">${el.innerHTML}</div>`;
+  gerarArquivoPDFDireto(html, `v3-relatorio-${periodoRelatorioAtual}-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}.pdf`);
 }
 
 function carregarFormularioPerfil() {
@@ -2545,7 +3208,7 @@ function carregarFormularioPerfil() {
   document.getElementById('p-meta-agua').value = p.metaAgua || 2500;
   document.getElementById('p-meta-prot').value = p.metaProt || 150;
   document.getElementById('p-meta-cal').value = p.metaCal || 2200;
-  document.getElementById('p-evento-nome').value = p.eventoNome || 'Meu Objetivo';
+  document.getElementById('p-evento-nome').value = p.eventoNome || 'Projeto Evolução 360';
   document.getElementById('p-evento-data').value = p.eventoData || '2026-12-31';
   document.getElementById('p-objetivos').value = p.objetivos || '';
   document.getElementById('p-lesoes').value = p.lesoes || '';
@@ -2565,7 +3228,7 @@ async function salvarPerfil() {
     metaAgua: Number(document.getElementById('p-meta-agua').value) || 2500,
     metaProt: Number(document.getElementById('p-meta-prot').value) || 150,
     metaCal: Number(document.getElementById('p-meta-cal').value) || 2200,
-    eventoNome: document.getElementById('p-evento-nome').value || 'Meu Objetivo',
+    eventoNome: document.getElementById('p-evento-nome').value || 'Projeto Evolução 360',
     eventoData: document.getElementById('p-evento-data').value || '2026-12-31',
     objetivos: document.getElementById('p-objetivos').value,
     lesoes: document.getElementById('p-lesoes').value,
@@ -2610,6 +3273,10 @@ function importarBackup(event) {
 
 // ================= ATUALIZAÇÃO GERAL & GRÁFICOS =================
 function atualizarTudo() {
+  sincronizarInputsDataRotina();
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const hoje = obterDataHojeISO();
+
   const temAv = db.avaliacoes && db.avaliacoes.length > 0;
   const u = temAv ? db.avaliacoes[db.avaliacoes.length - 1] : null;
   const ant = temAv && db.avaliacoes.length > 1 ? db.avaliacoes[db.avaliacoes.length - 2] : u;
@@ -2620,8 +3287,13 @@ function atualizarTudo() {
   document.getElementById('perfil-preview-foto').src = avatarUrl;
   document.getElementById('header-nome-usuario').textContent = db.perfil.nome;
 
-  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Meu Objetivo';
-  document.getElementById('dash-meta-data').textContent = `Data alvo: ${db.perfil.eventoData || '2026-12-31'}`;
+  const whatsActiveEl = document.getElementById('active-student-whats-text');
+  if (whatsActiveEl) {
+    whatsActiveEl.textContent = `📲 WhatsApp: ${db.perfil.telefone || 'Não informado'}`;
+  }
+
+  document.getElementById('dash-meta-nome').textContent = db.perfil.eventoNome || 'Projeto Evolução 360';
+  document.getElementById('dash-meta-data').textContent = `Data alvo: ${formatarDataBR(db.perfil.eventoData || '2026-12-31')}`;
   const dias = Math.max(0, Math.ceil((new Date(db.perfil.eventoData || '2026-12-31') - new Date()) / 86400000));
   document.getElementById('dash-dias-restantes').textContent = dias;
   document.getElementById('d-meta-peso').textContent = db.perfil.metaPeso ? `${Number(db.perfil.metaPeso).toFixed(1)} kg` : '-- kg';
@@ -2633,8 +3305,8 @@ function atualizarTudo() {
     mGorda = u.massaGorda || (u.bf ? u.peso * (u.bf / 100) : 0);
     mMagra = u.massaMagra || (u.bf ? u.peso - mGorda : 0);
     const altEf = u.altura ? Number(u.altura) / 100 : altM;
-    const imc = altEf > 0 ? u.peso / (altEf * altEf) : 0;
-    const rcq = u.cintura && u.quadril ? (u.cintura / u.quadril) : 0;
+    const imc = u.imc || (altEf > 0 ? u.peso / (altEf * altEf) : 0);
+    const rcq = u.rcq || (u.cintura && u.quadril ? (u.cintura / u.quadril) : 0);
 
     document.getElementById('d-peso').textContent = `${u.peso.toFixed(1)} kg`;
     const diffPeso = u.peso - ant.peso;
@@ -2656,10 +3328,60 @@ function atualizarTudo() {
     document.getElementById('d-rcq').textContent = '--';
   }
 
+  // Consistência Diária + Médias 7d / 30d
+  const d7Inicio = deslocarDataISO(dSel, -6);
+  const d30Inicio = deslocarDataISO(dSel, -29);
+
+  const treinosDia = db.historicoTreinos.filter(h => h.data === dSel).length;
+  const treinos7d = db.historicoTreinos.filter(h => h.data >= d7Inicio && h.data <= dSel).length;
+  const treinos30d = db.historicoTreinos.filter(h => h.data >= d30Inicio && h.data <= dSel).length;
+
+  const kmDia = db.corridas.filter(c => c.data === dSel).reduce((a, c) => a + c.distancia, 0);
+  const km7d = db.corridas.filter(c => c.data >= d7Inicio && c.data <= dSel).reduce((a, c) => a + c.distancia, 0);
+  const km30d = db.corridas.filter(c => c.data >= d30Inicio && c.data <= dSel).reduce((a, c) => a + c.distancia, 0);
+
+  const aguaDia = obterAguaNaData(dSel);
+  const protDia = db.refeicoes.filter(r => (r.data || hoje) === dSel).reduce((a, r) => a + r.prot, 0);
+
+  let somaAgua7 = 0, somaProt7 = 0;
+  for (let i = 0; i < 7; i++) {
+    const di = deslocarDataISO(dSel, -i);
+    somaAgua7 += obterAguaNaData(di);
+    somaProt7 += db.refeicoes.filter(r => (r.data || hoje) === di).reduce((a, r) => a + r.prot, 0);
+  }
+  let somaAgua30 = 0, somaProt30 = 0;
+  for (let i = 0; i < 30; i++) {
+    const di = deslocarDataISO(dSel, -i);
+    somaAgua30 += obterAguaNaData(di);
+    somaProt30 += db.refeicoes.filter(r => (r.data || hoje) === di).reduce((a, r) => a + r.prot, 0);
+  }
+
+  const metaAgua = Number(db.perfil.metaAgua) || 2500;
+  const metaProt = Number(db.perfil.metaProt) || 150;
+
   document.getElementById('d-treinos').textContent = db.historicoTreinos.length;
+  const tMetaEl = document.getElementById('d-treinos-meta');
+  const tMedEl = document.getElementById('d-treinos-media');
+  if (tMetaEl) tMetaEl.textContent = `No dia: ${treinosDia} sessões`;
+  if (tMedEl) tMedEl.textContent = `7d: ${treinos7d} sessões • 30d: ${treinos30d} sessões`;
+
   document.getElementById('d-km').textContent = `${db.corridas.reduce((a, c) => a + c.distancia, 0).toFixed(1)} km`;
-  document.getElementById('d-agua').textContent = `${db.aguaHoje} ml`;
-  document.getElementById('d-proteina').textContent = `${db.refeicoes.reduce((a, r) => a + r.prot, 0)} g`;
+  const kmMetaEl = document.getElementById('d-km-meta');
+  const kmMedEl = document.getElementById('d-km-media');
+  if (kmMetaEl) kmMetaEl.textContent = `No dia: ${kmDia.toFixed(1)} km`;
+  if (kmMedEl) kmMedEl.textContent = `7d: ${km7d.toFixed(1)} km • 30d: ${km30d.toFixed(1)} km`;
+
+  document.getElementById('d-agua').textContent = `${aguaDia} ml`;
+  const agMetaEl = document.getElementById('d-agua-meta');
+  const agMedEl = document.getElementById('d-agua-media');
+  if (agMetaEl) agMetaEl.textContent = `Meta diária: ${metaAgua} ml`;
+  if (agMedEl) agMedEl.textContent = `Média 7d: ${Math.round(somaAgua7 / 7)} ml • 30d: ${Math.round(somaAgua30 / 30)} ml`;
+
+  document.getElementById('d-proteina').textContent = `${protDia} g`;
+  const prMetaEl = document.getElementById('d-proteina-meta');
+  const prMedEl = document.getElementById('d-proteina-media');
+  if (prMetaEl) prMetaEl.textContent = `Meta diária: ${metaProt} g`;
+  if (prMedEl) prMedEl.textContent = `Média 7d: ${Math.round(somaProt7 / 7)} g • 30d: ${Math.round(somaProt30 / 30)} g`;
 
   const isLight = document.body.classList.contains('light-theme');
   const tickColor = isLight ? '#475569' : '#a1a1aa';
@@ -2703,6 +3425,34 @@ function atualizarTudo() {
         }]
       },
       options: { plugins: { legend: { labels: { color: legendColor } } } }
+    });
+  }
+
+  const ctxHidra = document.getElementById('graficoHidratacao');
+  if (ctxHidra) {
+    if (chartHidratacao) chartHidratacao.destroy();
+    const labels7 = [];
+    const dados7 = [];
+    for (let i = 6; i >= 0; i--) {
+      const di = deslocarDataISO(dSel, -i);
+      labels7.push(di.slice(5).split('-').reverse().join('/'));
+      dados7.push(obterAguaNaData(di));
+    }
+    chartHidratacao = new Chart(ctxHidra, {
+      type: 'bar',
+      data: {
+        labels: labels7,
+        datasets: [{
+          label: 'Água (ml)',
+          data: dados7,
+          backgroundColor: '#00d2d3',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickColor } }, y: { ticks: { color: tickColor } } }
+      }
     });
   }
 
