@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css?v=10">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     /* ================= BOTÃO DE MENU MOBILE & AJUSTES GERAIS ================= */
@@ -68,6 +69,80 @@
 
     .btn-whatsapp:hover {
       opacity: 0.92;
+    }
+
+    .btn-pdf {
+      background: rgba(0, 210, 211, 0.14);
+      color: #00d2d3;
+      border: 1px solid rgba(0, 210, 211, 0.45);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-pdf:hover {
+      background: rgba(0, 210, 211, 0.24);
+    }
+
+    /* ================= BARRA DE NAVEGAÇÃO POR DATA & SUBTÍTULOS DE MÉDIA ================= */
+    .date-nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(18, 19, 23, 0.82);
+      border: 1px solid rgba(0, 210, 211, 0.28);
+      margin-bottom: 18px;
+    }
+
+    .date-nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .date-nav-controls input[type="date"] {
+      width: auto !important;
+      padding: 7px 11px !important;
+      font-weight: 700;
+    }
+
+    .card-sub-meta {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #10b981;
+      margin-top: 4px;
+    }
+
+    .card-sub-media {
+      display: block;
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 2px;
+    }
+
+    .whats-active-pill {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(37, 211, 102, 0.12);
+      border: 1px solid rgba(37, 211, 102, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
     }
 
     /* ================= TELA DE LOGIN OFICIAL V3 FITNESS ================= */
@@ -745,7 +820,8 @@
 
     body.light-theme .card,
     body.light-theme .mini-box,
-    body.light-theme .folha-relatorio {
+    body.light-theme .folha-relatorio,
+    body.light-theme .date-nav-bar {
       background-color: rgba(255, 255, 255, 0.88) !important;
       border-color: #e2e8f0 !important;
       color: #0f172a !important;
@@ -770,7 +846,8 @@
     }
 
     body.light-theme .btn-cam-trigger,
-    body.light-theme .pdf-dropzone-label {
+    body.light-theme .pdf-dropzone-label,
+    body.light-theme .btn-pdf {
       background: #073B3A !important;
       color: #00D2D3 !important;
       border-color: #073B3A !important;
@@ -816,6 +893,7 @@
     body.light-theme .text-muted,
     body.light-theme .card-label,
     body.light-theme .assessment-field label,
+    body.light-theme .card-sub-media,
     body.light-theme small {
       color: #64748b !important;
     }
@@ -1022,7 +1100,8 @@
       .countdown-card,
       .workout-timer-bar,
       .avatar-upload-row,
-      .pdf-import-box {
+      .pdf-import-box,
+      .date-nav-bar {
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 10px !important;
@@ -1153,6 +1232,10 @@
         <div id="student-switcher-box" class="student-switcher">
           <label class="card-label" style="font-size:10px; margin-bottom:4px;">ATLETA / CONTA ATIVA</label>
           <select id="active-student-select" onchange="trocarAlunoAtivo(this.value)"></select>
+          <div class="whats-active-pill">
+            <span id="active-student-whats-text" style="color:#25d366; font-weight:700;">📲 WhatsApp: --</span>
+            <button type="button" class="btn-whatsapp" style="padding:4px 8px; font-size:11px;" onclick="abrirWhatsAppAlunoAtivo()">Abrir</button>
+          </div>
         </div>
 
         <!-- Busca Global -->
@@ -1217,6 +1300,20 @@
 
       <!-- ================= 1. DASHBOARD ================= -->
       <section id="aba-dashboard" class="aba ativa">
+        <!-- Barra de Navegação por Data -->
+        <div class="date-nav-bar">
+          <div>
+            <span class="badge-emerald" id="rotina-data-label">📅 Rotina de Hoje</span>
+            <span class="text-muted" style="font-size:12.5px; margin-left:8px;">Navegue pelos dias para consultar ou registrar água, refeições, treinos e corridas</span>
+          </div>
+          <div class="date-nav-controls">
+            <button type="button" class="btn-outline" onclick="navegarDataRotina(-1)">◀ Dia Anterior</button>
+            <input type="date" id="rotina-data-selecionada" onchange="selecionarDataRotina(this.value)">
+            <button type="button" class="btn-outline" onclick="irParaHojeRotina()">Hoje</button>
+            <button type="button" class="btn-outline" onclick="navegarDataRotina(1)">Próximo Dia ▶</button>
+          </div>
+        </div>
+
         <div class="card countdown-card">
           <div>
             <span class="badge-emerald">CONTAGEM REGRESSIVA</span>
@@ -1266,27 +1363,35 @@
           </div>
         </div>
 
-        <h4 class="section-title">Rotina & Consistência</h4>
+        <h4 class="section-title">Rotina & Consistência (Diário + Médias 7d / 30d)</h4>
         <div class="cards-grid-4">
           <div class="card">
             <span class="card-label">Treinos Concluídos</span>
             <h3 id="d-treinos" class="card-valor">0</h3>
+            <span id="d-treinos-meta" class="card-sub-meta">No dia: 0 sessões</span>
+            <span id="d-treinos-media" class="card-sub-media">7d: 0 sessões • 30d: 0 sessões</span>
           </div>
           <div class="card">
             <span class="card-label">KM Percorridos</span>
             <h3 id="d-km" class="card-valor">0.0 km</h3>
+            <span id="d-km-meta" class="card-sub-meta">No dia: 0.0 km</span>
+            <span id="d-km-media" class="card-sub-media">7d: 0.0 km • 30d: 0.0 km</span>
           </div>
           <div class="card">
-            <span class="card-label">Água Hoje</span>
+            <span class="card-label">Água (Data Selecionada)</span>
             <h3 id="d-agua" class="card-valor">0 ml</h3>
+            <span id="d-agua-meta" class="card-sub-meta">Meta diária: 2500 ml</span>
+            <span id="d-agua-media" class="card-sub-media">Média 7d: -- ml • 30d: -- ml</span>
           </div>
           <div class="card">
-            <span class="card-label">Proteína Hoje</span>
+            <span class="card-label">Proteína (Data Selecionada)</span>
             <h3 id="d-proteina" class="card-valor">0 g</h3>
+            <span id="d-proteina-meta" class="card-sub-meta">Meta diária: 150 g</span>
+            <span id="d-proteina-media" class="card-sub-media">Média 7d: -- g • 30d: -- g</span>
           </div>
         </div>
 
-        <div class="cards-grid-2" style="margin-top: 20px;">
+        <div class="cards-grid-3" style="margin-top: 20px;">
           <div class="card">
             <h4>Evolução do Peso (kg)</h4>
             <canvas id="graficoPeso" height="115"></canvas>
@@ -1294,6 +1399,10 @@
           <div class="card">
             <h4>Composição Corporal (Magra vs Gorda)</h4>
             <canvas id="graficoComposicao" height="115"></canvas>
+          </div>
+          <div class="card">
+            <h4>💧 Hidratação Diária (Últimos 7 dias)</h4>
+            <canvas id="graficoHidratacao" height="115"></canvas>
           </div>
         </div>
       </section>
@@ -1330,7 +1439,7 @@
               </select>
             </div>
             <div><label>Idade</label><input type="number" id="p-idade"></div>
-            <div><label>Telefone / WhatsApp</label><input type="text" id="p-telefone" placeholder="(82) 99999-9999"></div>
+            <div><label>Telefone / WhatsApp (Conectado aos Envios)</label><input type="tel" id="p-telefone" placeholder="(82) 99999-9999" oninput="if(window.aplicarMascaraTelefone) aplicarMascaraTelefone(this)"></div>
             <div><label>Altura (cm)</label><input type="number" id="p-altura"></div>
             <div><label>Meta de Peso (kg)</label><input type="number" step="0.1" id="p-meta-peso"></div>
             <div><label>Meta Água (ml/dia)</label><input type="number" id="p-meta-agua"></div>
@@ -1373,6 +1482,10 @@
             <span class="sync-tag">⚖️ Comparativos</span>
             <span class="sync-tag">🤖 Assistente IA</span>
             <span class="sync-tag">🖨️ Relatórios</span>
+          </div>
+          <div class="form-row" style="margin:0;">
+            <button type="button" class="btn-whatsapp" style="padding:7px 12px; font-size:12px;" onclick="enviarAvaliacaoWhatsApp()">📲 Enviar WhatsApp</button>
+            <button type="button" class="btn-pdf" style="padding:7px 12px; font-size:12px;" onclick="exportarAvaliacaoPDF()">📄 Exportar PDF</button>
           </div>
         </div>
 
@@ -1575,7 +1688,8 @@
             <h3>Comparativo de Avaliações Físicas (Métricas & 4 Ângulos)</h3>
             <div class="form-row">
               <button type="button" class="btn-whatsapp" onclick="compartilharComparativoWhatsApp()">📱 Enviar no WhatsApp</button>
-              <button type="button" class="btn-emerald" onclick="imprimirComparativoPDF()">📄 Gerar PDF do Comparativo</button>
+              <button type="button" class="btn-pdf" onclick="baixarComparativoPDFDireto()">📥 Baixar PDF Direto</button>
+              <button type="button" class="btn-emerald" onclick="imprimirComparativoPDF()">🖨️ Imprimir / PDF</button>
             </div>
           </div>
           <div class="form-row">
@@ -1631,12 +1745,16 @@
         <div class="card form-card" style="margin-top:20px;">
           <div class="card-header-flex">
             <h3>Adicionar Exercício à Ficha (com foto opcional)</h3>
-            <select id="filtro-divisao" style="max-width: 240px;" onchange="renderizarTreinos()">
-              <option value="TODOS">Todas as Divisões</option>
-              <option value="Treino A - Peito e Tríceps">Treino A - Peito e Tríceps</option>
-              <option value="Treino B - Costas e Bíceps">Treino B - Costas e Bíceps</option>
-              <option value="Treino C - Pernas e Ombros">Treino C - Pernas e Ombros</option>
-            </select>
+            <div class="form-row" style="margin:0;">
+              <select id="filtro-divisao" style="max-width: 240px;" onchange="renderizarTreinos()">
+                <option value="TODOS">Todas as Divisões</option>
+                <option value="Treino A - Peito e Tríceps">Treino A - Peito e Tríceps</option>
+                <option value="Treino B - Costas e Bíceps">Treino B - Costas e Bíceps</option>
+                <option value="Treino C - Pernas e Ombros">Treino C - Pernas e Ombros</option>
+              </select>
+              <button type="button" class="btn-whatsapp" onclick="enviarTreinoWhatsApp()">📲 Enviar Ficha WhatsApp</button>
+              <button type="button" class="btn-pdf" onclick="exportarTreinoPDF()">📄 Exportar Treino PDF</button>
+            </div>
           </div>
           <div class="form-row">
             <select id="t-divisao">
@@ -1743,18 +1861,32 @@
 
       <!-- ================= 7. ALIMENTAÇÃO ================= -->
       <section id="aba-alimentacao" class="aba">
+        <!-- Barra de Navegação por Data Sincronizada -->
+        <div class="date-nav-bar">
+          <div>
+            <span class="badge-emerald" id="alim-data-label">🥗 Diário Alimentar de Hoje</span>
+            <span class="text-muted" style="font-size:12.5px; margin-left:8px;">Registre ou consulte refeições e hidratação de qualquer data</span>
+          </div>
+          <div class="date-nav-controls">
+            <button type="button" class="btn-outline" onclick="navegarDataRotina(-1)">◀ Dia Anterior</button>
+            <input type="date" id="alim-data-selecionada" onchange="selecionarDataRotina(this.value)">
+            <button type="button" class="btn-outline" onclick="irParaHojeRotina()">Hoje</button>
+            <button type="button" class="btn-outline" onclick="navegarDataRotina(1)">Próximo Dia ▶</button>
+          </div>
+        </div>
+
         <div id="nutri-sync-banner" class="sync-status-bar">
           <span>🥗 <strong>Metas Nutricionais Sincronizadas:</strong> Acompanhe suas calorias, proteínas e hidratação com base na sua avaliação física.</span>
         </div>
 
         <div class="cards-grid-4">
           <div class="card">
-            <span class="card-label">Calorias Hoje</span>
+            <span class="card-label">Calorias (Data Selecionada)</span>
             <h3 id="a-calorias" class="card-valor">0 kcal</h3>
             <div class="progress-bar"><div id="bar-cal" class="progress-fill-emerald"></div></div>
           </div>
           <div class="card">
-            <span class="card-label">Proteína Hoje</span>
+            <span class="card-label">Proteína (Data Selecionada)</span>
             <h3 id="a-proteina" class="card-valor">0 g</h3>
             <div class="progress-bar"><div id="bar-prot" class="progress-fill-emerald"></div></div>
           </div>
@@ -1766,6 +1898,11 @@
             <span class="card-label">Hidratação</span>
             <h3 id="a-agua" class="card-valor">0 ml</h3>
             <div class="progress-bar"><div id="bar-agua" class="progress-fill-emerald"></div></div>
+            <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(250)">+250ml</button>
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(500)">+500ml</button>
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(1000)">+1L</button>
+            </div>
           </div>
         </div>
 
@@ -1929,7 +2066,10 @@
               <span class="badge-emerald">AGENDA DO ATLETA</span>
               <h3 style="margin-top:6px;">Agendar Treino, Avaliação, Corrida ou Consulta</h3>
             </div>
-            <button type="button" class="btn-whatsapp" onclick="enviarAgendaWhatsApp()">📱 Enviar Agenda no WhatsApp</button>
+            <div class="form-row" style="margin:0;">
+              <button type="button" class="btn-whatsapp" onclick="enviarAgendaWhatsApp()">📱 Enviar Agenda no WhatsApp</button>
+              <button type="button" class="btn-pdf" onclick="exportarAgendaPDF()">📄 Exportar Agenda PDF</button>
+            </div>
           </div>
           <div class="form-row">
             <input type="date" id="cal-data">
@@ -2052,6 +2192,7 @@
           <div class="form-row">
             <input type="text" id="novo-aluno-nome" placeholder="Nome Completo">
             <input type="email" id="novo-aluno-email" placeholder="E-mail cadastrado no Supabase ou Google">
+            <input type="tel" id="novo-aluno-telefone" placeholder="WhatsApp (82) 99999-9999" oninput="if(window.aplicarMascaraTelefone) aplicarMascaraTelefone(this)">
             <select id="novo-aluno-role" style="max-width:190px;">
               <option value="student">🏃 Aluno</option>
               <option value="trainer">🏋️ Treinador</option>
@@ -2070,6 +2211,7 @@
               <tr>
                 <th>Nome</th>
                 <th>E-mail</th>
+                <th>WhatsApp</th>
                 <th>Nível de Acesso</th>
                 <th>Responsável</th>
                 <th>Status</th>
@@ -2084,9 +2226,18 @@
       <!-- ================= 14. RELATÓRIOS ================= -->
       <section id="aba-relatorios" class="aba">
         <div class="card-header-flex" style="margin-bottom:16px;">
-          <h3>Relatório Oficial para Impressão / PDF</h3>
+          <div>
+            <h3>Relatório Oficial para Impressão / PDF</h3>
+            <small class="text-muted">Escolha o período consolidado (Diário, Semanal ou Mensal) antes de gerar o PDF ou enviar no WhatsApp</small>
+          </div>
           <div class="form-row">
+            <select id="relatorio-periodo" style="max-width:230px;" onchange="mudarPeriodoRelatorio(this.value)">
+              <option value="diario">📅 Relatório Diário (Data Atual)</option>
+              <option value="semanal" selected>📆 Relatório Semanal (7 dias)</option>
+              <option value="mensal">🗓️ Relatório Mensal (30 dias)</option>
+            </select>
             <button type="button" class="btn-whatsapp" onclick="compartilharRelatorioWhatsApp()">📱 Enviar no WhatsApp</button>
+            <button type="button" class="btn-pdf" onclick="baixarRelatorioPDF()">📥 Baixar PDF Direto</button>
             <button type="button" class="btn-emerald" onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
           </div>
         </div>
@@ -2176,6 +2327,6 @@
       sincronizarTelas();
     });
   </script>
-  <script src="script.js?v=9"></script>
+  <script src="script.js?v=10"></script>
 </body>
 </html>
