@@ -1406,20 +1406,27 @@
         </div>
 
         <nav class="menu">
+          <div class="menu-group-label">VISÃO GERAL</div>
           <button class="menu-btn active" onclick="mudarAba('dashboard', this)">📊 Dashboard</button>
-          <button class="menu-btn" onclick="mudarAba('perfil', this)">👤 Perfil & Anamnese</button>
-          <button class="menu-btn" onclick="mudarAba('avaliacao', this)">📄 Avaliação & PDF</button>
-          <button class="menu-btn" onclick="mudarAba('comparativos', this)">⚖️ Comparativos</button>
+          <button class="menu-btn" onclick="mudarAba('calendario', this)">📅 Agenda</button>
+          <button class="menu-btn" onclick="mudarAba('assistente', this)">🤖 Assistente IA</button>
+
+          <div class="menu-group-label">ROTINA DIÁRIA</div>
           <button class="menu-btn" onclick="mudarAba('treinos', this)">🏋️ Treinos</button>
           <button class="menu-btn" onclick="mudarAba('corrida', this)">🏃 Corrida</button>
           <button class="menu-btn" onclick="mudarAba('alimentacao', this)">🥗 Alimentação</button>
-          <button class="menu-btn" onclick="mudarAba('evolucao', this)">📸 Evolução Corporal</button>
+
+          <div class="menu-group-label">EVOLUÇÃO & DADOS</div>
+          <button class="menu-btn" onclick="mudarAba('avaliacao', this)">📄 Avaliação & PDF</button>
+          <button class="menu-btn" onclick="mudarAba('evolucao', this)">📸 Evolução 360°</button>
+          <button class="menu-btn" onclick="mudarAba('comparativos', this)">⚖️ Comparativos</button>
           <button class="menu-btn" onclick="mudarAba('analitico', this)">📈 Analítico Avançado</button>
-          <button class="menu-btn" onclick="mudarAba('calendario', this)">📅 Agenda</button>
-          <button class="menu-btn" onclick="mudarAba('gamificacao', this)">🏆 Gamificação</button>
-          <button class="menu-btn" onclick="mudarAba('assistente', this)">🤖 Assistente IA</button>
-          <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Equipe & Alunos</button>
           <button class="menu-btn" onclick="mudarAba('relatorios', this)">🖨️ Relatórios</button>
+
+          <div class="menu-group-label">CONTA & GESTÃO</div>
+          <button class="menu-btn" onclick="mudarAba('perfil', this)">👤 Perfil & Anamnese</button>
+          <button class="menu-btn" onclick="mudarAba('gamificacao', this)">🏆 Gamificação</button>
+          <button id="menu-btn-alunos" class="menu-btn" onclick="mudarAba('alunos', this)">👥 Equipe & Alunos</button>
           <button class="menu-btn" onclick="if(window.abrirHistoricoAuditoria) abrirHistoricoAuditoria()">🕒 Histórico de Edições</button>
         </nav>
       </div>
@@ -1463,6 +1470,26 @@
             <button type="button" class="btn-outline" onclick="irParaHojeRotina()">Hoje</button>
             <button type="button" class="btn-outline" onclick="navegarDataRotina(1)">Próximo Dia ▶</button>
           </div>
+        </div>
+
+        <!-- Ações Rápidas (Regra dos 3 Cliques) -->
+        <div class="quick-actions-bar">
+          <button type="button" class="quick-action-btn" onclick="atalhoRapido('treinos', 'timer-display')">
+            <span>🏋️</span>
+            <div><strong>Iniciar Treino</strong><small>Abrir ficha e cronômetro</small></div>
+          </button>
+          <button type="button" class="quick-action-btn" onclick="atalhoRapido('alimentacao', 'a-alimento')">
+            <span>🥗</span>
+            <div><strong>Registrar Refeição</strong><small>Lançar prato e macros</small></div>
+          </button>
+          <button type="button" class="quick-action-btn" onclick="atalhoRapido('corrida', 'c-distancia')">
+            <span>🏃</span>
+            <div><strong>Lançar Corrida</strong><small>Distância, pace e print</small></div>
+          </button>
+          <button type="button" class="quick-action-btn" onclick="atalhoRapido('avaliacao', 'e-peso')">
+            <span>📄</span>
+            <div><strong>Avaliação / PDF</strong><small>Medidas ou laudo</small></div>
+          </button>
         </div>
 
         <div class="card countdown-card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('evento')" title="Clique para editar objetivo ou data alvo">
@@ -2464,6 +2491,30 @@
         <div class="folha-relatorio" id="folha-impressao"></div>
       </section>
     </main>
+
+    <!-- Botão Flutuante Assistente IA (1 clique de qualquer tela) -->
+    <button type="button" class="fab-ia-btn" onclick="atalhoRapido('assistente')" title="Abrir Assistente IA">
+      🤖 <span>IA</span>
+    </button>
+
+    <!-- Barra de Navegação Inferior (Apenas Mobile) -->
+    <nav class="mobile-bottom-nav" aria-label="Navegação rápida mobile">
+      <button type="button" class="mb-nav-btn active" data-aba="dashboard" onclick="atalhoRapido('dashboard')">
+        <span>📊</span><small>Início</small>
+      </button>
+      <button type="button" class="mb-nav-btn" data-aba="treinos" onclick="atalhoRapido('treinos')">
+        <span>🏋️</span><small>Treinos</small>
+      </button>
+      <button type="button" class="mb-nav-btn" data-aba="alimentacao" onclick="atalhoRapido('alimentacao')">
+        <span>🥗</span><small>Dieta</small>
+      </button>
+      <button type="button" class="mb-nav-btn" data-aba="evolucao" onclick="atalhoRapido('evolucao')">
+        <span>📸</span><small>Evolução</small>
+      </button>
+      <button type="button" class="mb-nav-btn" onclick="toggleMenuMobile()">
+        <span>☰</span><small>Mais</small>
+      </button>
+    </nav>
   </div>
 
   <script>
@@ -2567,6 +2618,27 @@
   </div>
 
   <script>
+    function atalhoRapido(aba, focusId) {
+      const btnMenu = document.querySelector(`.menu-btn[onclick*="'${aba}'"]`);
+      if (typeof window.mudarAba === 'function') {
+        window.mudarAba(aba, btnMenu || null);
+      } else if (btnMenu) {
+        btnMenu.click();
+      }
+      document.querySelectorAll('.mb-nav-btn[data-aba]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.aba === aba);
+      });
+      if (focusId) {
+        setTimeout(() => {
+          const el = document.getElementById(focusId);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (typeof el.focus === 'function') el.focus();
+          }
+        }, 160);
+      }
+    }
+
     function abrirHistoricoAuditoria() {
       const btnAv = document.querySelector("[onclick*='avaliacao']");
       if (btnAv) btnAv.click();
