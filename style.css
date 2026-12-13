@@ -1933,3 +1933,236 @@ body.light-theme .search-item:hover {
     display: block !important;
   }
 }
+
+/* ==========================================================================
+   13. NAVEGAÇÃO INTELIGENTE (MENU AGRUPADO, AÇÕES RÁPIDAS, FAB IA & MOBILE BAR)
+   ========================================================================== */
+.menu-group-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--v3-cyan);
+  opacity: 0.78;
+  padding: 12px 10px 4px;
+  margin-top: 4px;
+  user-select: none;
+}
+
+.menu-group-label:first-child {
+  margin-top: 0;
+  padding-top: 4px;
+}
+
+/* Faixa de Ações Rápidas no Dashboard (Regra dos 3 Cliques) */
+.quick-actions-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.quick-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 13px 15px;
+  border-radius: var(--v3-radius-md);
+  background: linear-gradient(135deg, rgba(7, 59, 58, 0.55) 0%, rgba(18, 19, 23, 0.88) 100%);
+  border: 1px solid rgba(0, 210, 211, 0.28);
+  color: var(--v3-text);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.quick-action-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--v3-cyan);
+  background: linear-gradient(135deg, rgba(7, 59, 58, 0.8) 0%, rgba(18, 19, 23, 0.94) 100%);
+  box-shadow: 0 8px 22px rgba(0, 210, 211, 0.16);
+}
+
+.quick-action-btn span {
+  font-size: 22px;
+  line-height: 1;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(0, 210, 211, 0.12);
+  border: 1px solid rgba(0, 210, 211, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.quick-action-btn strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.quick-action-btn small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--v3-text-muted);
+  margin-top: 2px;
+}
+
+/* Botão Flutuante Assistente IA (1 clique de qualquer tela) */
+.fab-ia-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 210, 211, 0.55);
+  background: linear-gradient(135deg, var(--v3-petrol) 0%, #0d9488 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 18px rgba(0, 210, 211, 0.25);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.fab-ia-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 0 24px rgba(0, 210, 211, 0.4);
+}
+
+/* Barra de Navegação Inferior (Oculta no Desktop, Ativa no Mobile) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* Tema Claro para os novos componentes */
+body.light-theme .menu-group-label {
+  color: #0f766e !important;
+  opacity: 0.9;
+}
+
+body.light-theme .quick-action-btn {
+  background: linear-gradient(135deg, #ecfeff 0%, #ffffff 100%) !important;
+  border-color: #bae6fd !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+
+body.light-theme .quick-action-btn:hover {
+  border-color: #0891b2 !important;
+  box-shadow: 0 6px 18px rgba(8, 145, 178, 0.15);
+}
+
+body.light-theme .quick-action-btn span {
+  background: #cffafe !important;
+  border-color: #67e8f9 !important;
+}
+
+body.light-theme .quick-action-btn strong {
+  color: #073b3a !important;
+}
+
+body.light-theme .quick-action-btn small {
+  color: #475569 !important;
+}
+
+body.light-theme .mobile-bottom-nav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top-color: #e2e8f0 !important;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+}
+
+body.light-theme .mb-nav-btn {
+  color: #475569 !important;
+}
+
+body.light-theme .mb-nav-btn.active {
+  color: #073b3a !important;
+  background: #ecfeff !important;
+}
+
+/* Responsividade dos novos componentes */
+@media (max-width: 1100px) {
+  .quick-actions-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .main-content {
+    padding-bottom: 84px !important;
+  }
+
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 960;
+    background: rgba(11, 13, 15, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(0, 210, 211, 0.22);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 4px;
+  }
+
+  .mb-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v3-text-muted);
+    font-size: 18px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .mb-nav-btn small {
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .mb-nav-btn.active {
+    color: var(--v3-cyan);
+    background: rgba(0, 210, 211, 0.12);
+  }
+
+  .fab-ia-btn {
+    right: 14px;
+    bottom: 76px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .quick-actions-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .fab-ia-btn,
+  .mobile-bottom-nav,
+  .quick-actions-bar {
+    display: none !important;
+  }
+}
