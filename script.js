@@ -4481,3 +4481,1237 @@ atualizarTudo = function () {
   renderizarHistoricoAuditoria();
 };
 window.atualizarTudo = atualizarTudo;
+// =========================================================================
+// MÓDULO ADICIONAL V3 — AVALIAÇÃO FÍSICA 2.0 (PDF REAL, BILATERAL, EDIÇÃO & LAUDO PDF)
+// =========================================================================
+
+(function injetarEstilosAvaliacaoV3() {
+  if (document.getElementById('v3-avaliacao-pro-styles')) return;
+  const st = document.createElement('style');
+  st.id = 'v3-avaliacao-pro-styles';
+  st.textContent = `
+    .v3-pdf-filled {
+      border-color: #10b981 !important;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22) !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      background-color: rgba(16, 185, 129, 0.08) !important;
+    }
+    body.light-theme .v3-pdf-filled {
+      color: #0f172a !important;
+      background-color: #ecfdf5 !important;
+      border-color: #059669 !important;
+    }
+    .v3-laudo-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(4px);
+      z-index: 1300;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .v3-laudo-overlay.open {
+      display: flex;
+    }
+    .v3-laudo-modal {
+      width: 100%;
+      max-width: 860px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+      border: 2px solid #073b3a;
+    }
+    .v3-laudo-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #073b3a;
+      color: #ffffff;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .v3-laudo-body {
+      padding: 20px 24px 28px;
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
+let ultimoTextoBrutoPdfV3 = '';
+let indiceLaudoModalAtualV3 = null;
+
+function auditarAvaliacaoSeguraV3(campo, antes, depois) {
+  if (typeof registrarAuditoriaV3 === 'function') {
+    registrarAuditoriaV3('Avaliação', campo, antes, depois);
+    return;
+  }
+  if (!db || !db.perfil) return;
+  if (!Array.isArray(db.perfil.auditoria)) db.perfil.auditoria = [];
+  const quem = (currentProfile && (currentProfile.full_name || currentProfile.email)) || 'Usuário V3';
+  db.perfil.auditoria.unshift({
+    id: gerarIdRegistro('aud'),
+    dataHora: new Date().toLocaleString('pt-BR'),
+    quem,
+    aba: 'Avaliação',
+    campo,
+    antes: String(antes ?? '--'),
+    depois: String(depois ?? '--')
+  });
+}
+
+function limparDestaquesPdfV3() {
+  document.querySelectorAll('.v3-pdf-filled').forEach(el => el.classList.remove('v3-pdf-filled'));
+}
+
+function definirValorCampoAvaliacaoV3(id, val, marcarDestaque = true, marcarManual = false) {
+  const el = document.getElementById(id);
+  if (!el || val === null || val === undefined || val === '' || Number.isNaN(val)) return false;
+  if (typeof val === 'number' && val <= 0) return false;
+  el.value = String(val);
+  if (marcarManual && el.dataset) el.dataset.manual = 'true';
+  if (marcarDestaque) el.classList.add('v3-pdf-filled');
+  return true;
+}
+
+// Reconstroi o PDF preservando linhas e colunas reais (evita que tabelas fiquem misturadas)
+async function extrairTextoEstruturadoPdfV3(arrayBuffer) {
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const todasLinhas = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const gruposY = [];
+
+    content.items.forEach(it => {
+      const str = (it.str || '').trim();
+      if (!str) return;
+      const x = it.transform ? it.transform[4] : 0;
+      const y = it.transform ? it.transform[5] : 0;
+      let linha = gruposY.find(g => Math.abs(g.y - y) <= 4);
+      if (!linha) {
+        linha = { y, itens: [] };
+        gruposY.push(linha);
+      }
+      linha.itens.push({ x, str });
+    });
+
+    gruposY.sort((a, b) => b.y - a.y);
+    gruposY.forEach(g => {
+      g.itens.sort((a, b) => a.x - b.x);
+      const textoLinha = g.itens.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      if (textoLinha) todasLinhas.push(textoLinha);
+    });
+    todasLinhas.push('--- QUEBRA PAGINA ---');
+  }
+
+  return {
+    linhas: todasLinhas,
+    textoCompleto: todasLinhas.join('\n')
+  };
+}
+
+function extrairNumerosDaLinhaV3(linha, min = 0.01, max = 999) {
+  const matches = String(linha || '').match(/\d+(?:[.,]\d{1,3})?/g) || [];
+  return matches
+    .map(m => parseFloat(m.replace(',', '.')))
+    .filter(n => isFinite(n) && n >= min && n <= max);
+}
+
+function extrairDadosEstruturadosDoTextoPdfV3(linhas, textoCompleto) {
+  const out = {};
+
+  // Detecta ordem das colunas bilaterais no documento (Esquerdo primeiro ou Direito primeiro)
+  let ordemEsqPrimeiro = true;
+  for (const ln of linhas) {
+    const low = ln.toLowerCase();
+    const posE = low.search(/esquerd|\besq\b|\(e\)/);
+    const posD = low.search(/direit|\bdir\b|\(d\)/);
+    if (posE >= 0 && posD >= 0) {
+      ordemEsqPrimeiro = posE < posD;
+      break;
+    }
+  }
+
+  // Separa seções (Dobras vs Circunferências) para nunca confundir Dobra Abdominal (mm) com Circunferência Abdômen (cm)
+  let secaoAtual = 'geral';
+  const linhasAnotadas = linhas.map(ln => {
+    const low = ln.toLowerCase();
+    if (/dobras?\s+cut[âa]neas?|pregas?\s+cut[âa]neas?/i.test(low)) {
+      secaoAtual = 'dobras';
+    } else if (/circunfer[êe]ncias?|per[íi]metros?/i.test(low)) {
+      secaoAtual = 'circunferencias';
+    } else if (/composi[çc][ãa]o\s+corporal|resultados?\s+gerais?|antropometria/i.test(low)) {
+      secaoAtual = 'composicao';
+    }
+    return { texto: ln, low, secao: secaoAtual };
+  });
+
+  const buscarNumEmLinhas = (regexes, filtroSecao = null, min = 0.1, max = 500, usarUltimo = false) => {
+    for (const rgx of regexes) {
+      for (const item of linhasAnotadas) {
+        if (filtroSecao === 'dobras' && item.secao === 'circunferencias') continue;
+        if (filtroSecao === 'circ' && item.secao === 'dobras') continue;
+        if (filtroSecao === 'circ' && /\bdobra\b|\bprega\b|\bmm\b/i.test(item.low)) continue;
+        if (filtroSecao === 'dobras' && /\bcircunfer|\bper[íi]metro|\bcm\b/i.test(item.low)) continue;
+
+        const m = item.texto.match(rgx);
+        if (m) {
+          if (m[1]) {
+            const val = parseFloat(m[1].replace(',', '.'));
+            if (isFinite(val) && val >= min && val <= max) return val;
+          } else {
+            const nums = extrairNumerosDaLinhaV3(item.texto, min, max);
+            if (nums.length) return usarUltimo ? nums[nums.length - 1] : nums[0];
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  const buscarTxtEmLinhas = (regexes) => {
+    for (const rgx of regexes) {
+      for (const item of linhasAnotadas) {
+        const m = item.texto.match(rgx);
+        if (m && m[1]) {
+          const limpo = m[1].replace(/[:|\-–]+$/g, '').trim();
+          if (limpo.length >= 2) return limpo;
+        }
+      }
+    }
+    return null;
+  };
+
+  const buscarParBilateral = (regexBase, regexEsq, regexDir, min = 15, max = 120) => {
+    let esq = buscarNumEmLinhas(regexEsq, 'circ', min, max);
+    let dir = buscarNumEmLinhas(regexDir, 'circ', min, max);
+
+    // Se a linha traz os dois lados juntos na tabela (ex: "Braço relaxado  34,5  35,0")
+    if (!esq || !dir) {
+      for (const item of linhasAnotadas) {
+        if (item.secao === 'dobras' || /\bdobra\b|\bprega\b|\bmm\b/i.test(item.low)) continue;
+        if (regexBase.test(item.texto) && !/esquerd|\besq\b|direit|\bdir\b/i.test(item.low)) {
+          const nums = extrairNumerosDaLinhaV3(item.texto, min, max);
+          if (nums.length >= 2) {
+            const n1 = nums[0];
+            const n2 = nums[1];
+            if (ordemEsqPrimeiro) {
+              if (!esq) esq = n1;
+              if (!dir) dir = n2;
+            } else {
+              if (!dir) dir = n1;
+              if (!esq) esq = n2;
+            }
+            break;
+          } else if (nums.length === 1 && !dir && !esq) {
+            dir = nums[0];
+          }
+        }
+      }
+    }
+    return { esq, dir };
+  };
+
+  // Data
+  const matchData = textoCompleto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  out.data = matchData ? `${matchData[3]}-${matchData[2]}-${matchData[1]}` : obterDataHojeISO();
+
+  // Composição & principais
+  out.peso = buscarNumEmLinhas([
+    /(?:peso atual|peso corporal|massa corporal total|peso)\s*[:|\-]?\s*(\d{2,3}[.,]\d{1,2})/i,
+    /^(?:peso atual|peso)\b[^\d]{0,18}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], null, 25, 300);
+
+  const altRaw = buscarNumEmLinhas([
+    /(?:altura atual|estatura|altura)\s*[:|\-]?\s*(\d{1,3}(?:[.,]\d{1,2})?)/i
+  ], null, 1, 250);
+  out.altura = altRaw ? normalizarAlturaCm(altRaw) : null;
+
+  out.bf = buscarNumEmLinhas([
+    /(?:percentual de gordura|%\s*de\s*gordura|gordura corporal|%\s*gordura|\bbf\b|\bpgc\b)[^\d]{0,25}(\d{1,2}[.,]\d{1,2})/i,
+    /(?:percentual de gordura|%\s*gordura)[^\d]{0,18}(\d{1,2})\s*%/i
+  ], null, 2, 70);
+
+  out.bfClass = buscarTxtEmLinhas([
+    /(?:classif\.?\s*(?:do\s*)?%\s*(?:de\s*)?gordura|classifica[çc][ãa]o\s*(?:do\s*)?(?:%\s*)?gordura)\s*[:|\-]?\s*([A-Za-zÀ-ÿ\s]{3,28})/i
+  ]);
+
+  out.massaGorda = buscarNumEmLinhas([
+    /(?:massa de gordura|massa gorda|massa gordurosa|peso gordo)[^\d]{0,22}(\d{1,3}[.,]\d{1,2})/i
+  ], null, 1, 200);
+
+  out.massaMagra = buscarNumEmLinhas([
+    /(?:massa livre de gordura|massa magra|peso magro|massa muscular esquel[ée]tica)[^\d]{0,22}(\d{1,3}[.,]\d{1,2})/i
+  ], null, 10, 200);
+
+  out.massaResidual = buscarNumEmLinhas([
+    /(?:massa residual|peso residual)[^\d]{0,22}(\d{1,3}[.,]\d{1,2})/i
+  ], null, 1, 100);
+
+  out.imc = buscarNumEmLinhas([
+    /(?:\bimc\b|[íi]ndice de massa corporal)[^\d]{0,22}(\d{2}[.,]\d{1,2})/i
+  ], null, 10, 80);
+
+  out.imcClass = buscarTxtEmLinhas([
+    /(?:classifica[çc][ãa]o\s*(?:do\s*)?imc)\s*[:|\-]?\s*([A-Za-zÀ-ÿ\s]{3,30})/i
+  ]);
+
+  out.rcq = buscarNumEmLinhas([
+    /(?:\brcq\b|rela[çc][ãa]o cintura[\s\-\/]+quadril)[^\d]{0,22}(0[.,]\d{2}|1[.,]\d{2})/i
+  ], null, 0.4, 1.8);
+
+  out.rcqRisco = buscarTxtEmLinhas([
+    /(?:risco\s*(?:metab[óo]lico|cardiovascular|rcq)|classifica[çc][ãa]o\s*(?:da\s*|do\s*)?rcq)\s*[:|\-]?\s*([A-Za-zÀ-ÿ\s]{3,28})/i
+  ]);
+
+  out.cmb = buscarNumEmLinhas([
+    /(?:circ\.?\s*musc\.?\s*(?:do\s*)?bra[çc]o|\bcmb\b)[^\d]{0,22}(\d{2}(?:[.,]\d{1,2})?)/i
+  ], null, 10, 70);
+
+  out.cmbClass = buscarTxtEmLinhas([
+    /(?:classifica[çc][ãa]o\s*(?:da\s*)?cmb)\s*[:|\-]?\s*([A-Za-zÀ-ÿ\s]{3,28})/i
+  ]);
+
+  out.densidade = buscarNumEmLinhas([
+    /(?:densidade corporal)[^\d]{0,22}(1[.,]\d{2,4})/i
+  ], null, 0.9, 1.2);
+
+  out.somaDobras = buscarNumEmLinhas([
+    /(?:somat[óo]rio\s*(?:das?\s*)?dobras?|soma\s*(?:das?\s*)?dobras?)[^\d]{0,22}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], null, 10, 500);
+
+  // 7 Dobras Cutâneas (mm)
+  out.dTricipital = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:tricipital|tr[íi]ceps)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 75);
+  out.dSubescapular = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:subescapular)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 75);
+  out.dAxilar = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:axilar\s*m[ée]dia|axilar)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 75);
+  out.dToracica = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:tor[áa]cica|peitoral)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 75);
+  out.dAbdominal = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:abdominal)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 85);
+  out.dSuprailiaca = buscarNumEmLinhas([
+    /(?:dobra\s*)?(?:suprail[íi]aca|supra[\-\s]il[íi]aca|crista\s*il[íi]aca)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 85);
+  out.dCoxa = buscarNumEmLinhas([
+    /(?:dobra\s*(?:da\s*)?coxa|\bcoxa\b)[^\d]{0,20}(\d{1,2}(?:[.,]\d{1,2})?)/i
+  ], 'dobras', 2, 85);
+
+  // Circunferências Gerais (cm)
+  out.pescoco = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:do\s*)?pesco[çc]o|pesco[çc]o)[^\d]{0,20}(\d{2}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 20, 65);
+  out.ombro = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:do\s*)?ombro|ombros?)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 60, 180);
+  out.torax = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:do\s*)?t[óo]rax|t[óo]rax|peitoral)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 50, 170);
+  out.cintura = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:da\s*)?cintura|cintura)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 40, 180);
+  out.abdomen = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:do\s*)?abd[ôo]men|abd[ôo]men|abdominal)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 45, 190);
+  out.quadril = buscarNumEmLinhas([
+    /(?:circunfer[êe]ncia\s*(?:do\s*)?quadril|quadril)[^\d]{0,20}(\d{2,3}(?:[.,]\d{1,2})?)/i
+  ], 'circ', 55, 190);
+
+  // Circunferências Bilaterais Detalhadas (todas variações: Dir/Esq, D/E, Direito/Esquerdo, Tabela 2 colunas)
+  const bracoRel = buscarParBilateral(
+    /bra[çc]o.*relax/i,
+    [
+      /bra[çc]o\s*(?:esquerd[oa]?|esq\.?|\(e\)|e)\s*relax(?:ado)?[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i,
+      /bra[çc]o\s*relax(?:ado)?\s*(?:esquerd[oa]?|esq\.?|\(e\)|e)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    [
+      /bra[çc]o\s*(?:direit[oa]?|dir\.?|\(d\)|d)\s*relax(?:ado)?[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i,
+      /bra[çc]o\s*relax(?:ado)?\s*(?:direit[oa]?|dir\.?|\(d\)|d)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    15, 65
+  );
+
+  const bracoCon = buscarParBilateral(
+    /bra[çc]o.*contra/i,
+    [
+      /bra[çc]o\s*(?:esquerd[oa]?|esq\.?|\(e\)|e)\s*contra[íi]d[oa]?[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i,
+      /bra[çc]o\s*contra[íi]d[oa]?\s*(?:esquerd[oa]?|esq\.?|\(e\)|e)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    [
+      /bra[çc]o\s*(?:direit[oa]?|dir\.?|\(d\)|d)\s*contra[íi]d[oa]?[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i,
+      /bra[çc]o\s*contra[íi]d[oa]?\s*(?:direit[oa]?|dir\.?|\(d\)|d)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    15, 70
+  );
+
+  const coxaPar = buscarParBilateral(
+    /coxa(?:\s*medial|\s*proximal)?/i,
+    [
+      /coxa\s*(?:medial\s*|proximal\s*)?(?:esquerd[oa]?|esq\.?|\(e\)|e)[^\d]{0,18}(\d{2,3}(?:[.,]\d{1,2})?)/i,
+      /coxa\s*(?:esquerd[oa]?|esq\.?)\s*(?:medial|proximal)?[^\d]{0,18}(\d{2,3}(?:[.,]\d{1,2})?)/i
+    ],
+    [
+      /coxa\s*(?:medial\s*|proximal\s*)?(?:direit[oa]?|dir\.?|\(d\)|d)[^\d]{0,18}(\d{2,3}(?:[.,]\d{1,2})?)/i,
+      /coxa\s*(?:direit[oa]?|dir\.?)\s*(?:medial|proximal)?[^\d]{0,18}(\d{2,3}(?:[.,]\d{1,2})?)/i
+    ],
+    30, 110
+  );
+
+  const pantPar = buscarParBilateral(
+    /panturrilha|perna/i,
+    [
+      /(?:panturrilha|perna)\s*(?:esquerd[oa]?|esq\.?|\(e\)|e)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    [
+      /(?:panturrilha|perna)\s*(?:direit[oa]?|dir\.?|\(d\)|d)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i
+    ],
+    20, 70
+  );
+
+  out.bracoEsqRel = bracoRel.esq;
+  out.bracoDirRel = bracoRel.dir || buscarNumEmLinhas([/(?:circunfer[êe]ncia\s*(?:do\s*)?)?bra[çc]o(?!\s*esq)(?!\s*contra)[^\d]{0,18}(\d{2}(?:[.,]\d{1,2})?)/i], 'circ', 15, 65);
+  out.bracoEsqCon = bracoCon.esq;
+  out.bracoDirCon = bracoCon.dir;
+  out.coxaEsq = coxaPar.esq;
+  out.coxaDir = coxaPar.dir;
+  out.pantEsq = pantPar.esq;
+  out.pantDir = pantPar.dir;
+
+  out.braco = out.bracoDirRel || out.bracoEsqRel || out.bracoDirCon || out.bracoEsqCon;
+  out.coxa = out.coxaDir || out.coxaEsq;
+  out.panturrilha = out.pantDir || out.pantEsq;
+
+  return out;
+}
+
+function aplicarObjetoExtraidoNosCamposV3(dados, sobrescreverExistente = true) {
+  const camposManual = new Set([
+    'e-massa-gorda', 'e-massa-magra', 'e-imc', 'e-imc-class', 'e-rcq', 'e-rcq-risco', 'e-soma-dobras'
+  ]);
+  const mapa = [
+    ['e-data', dados.data],
+    ['e-peso', dados.peso],
+    ['e-altura', dados.altura ? normalizarAlturaCm(dados.altura) : null],
+    ['e-pescoco', dados.pescoco],
+    ['e-bf', dados.bf],
+    ['e-bf-class', dados.bfClass],
+    ['e-massa-gorda', dados.massaGorda],
+    ['e-massa-magra', dados.massaMagra],
+    ['e-massa-residual', dados.massaResidual],
+    ['e-imc', dados.imc],
+    ['e-imc-class', dados.imcClass],
+    ['e-rcq', dados.rcq],
+    ['e-rcq-risco', dados.rcqRisco],
+    ['e-cmb', dados.cmb],
+    ['e-cmb-class', dados.cmbClass],
+    ['e-densidade', dados.densidade],
+    ['e-soma-dobras', dados.somaDobras],
+    ['e-dobra-tricipital', dados.dTricipital],
+    ['e-dobra-subescapular', dados.dSubescapular],
+    ['e-dobra-axilar', dados.dAxilar],
+    ['e-dobra-toracica', dados.dToracica],
+    ['e-dobra-abdominal', dados.dAbdominal],
+    ['e-dobra-suprailiaca', dados.dSuprailiaca],
+    ['e-dobra-coxa', dados.dCoxa],
+    ['e-torax', dados.torax],
+    ['e-ombro', dados.ombro],
+    ['e-cintura', dados.cintura],
+    ['e-quadril', dados.quadril],
+    ['e-abdomen', dados.abdomen],
+    ['e-braco', dados.braco || dados.bracoDirRel || dados.bracoEsqRel],
+    ['e-braco-dir-rel', dados.bracoDirRel],
+    ['e-braco-esq-rel', dados.bracoEsqRel],
+    ['e-braco-dir-con', dados.bracoDirCon],
+    ['e-braco-esq-con', dados.bracoEsqCon],
+    ['e-coxa', dados.coxa || dados.coxaDir || dados.coxaEsq],
+    ['e-coxa-dir', dados.coxaDir],
+    ['e-coxa-esq', dados.coxaEsq],
+    ['e-panturrilha', dados.panturrilha || dados.pantDir || dados.pantEsq],
+    ['e-panturrilha-dir', dados.pantDir],
+    ['e-panturrilha-esq', dados.pantEsq]
+  ];
+
+  let preenchidos = 0;
+  mapa.forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!sobrescreverExistente && el.value && el.value.trim() !== '') return;
+    if (definirValorCampoAvaliacaoV3(id, val, true, camposManual.has(id))) {
+      preenchidos++;
+    }
+  });
+
+  if (dados.altura && !db.perfil.altura) {
+    db.perfil.altura = normalizarAlturaCm(dados.altura);
+  }
+  if (typeof somarDobrasAutomatico === 'function') {
+    const somaEl = document.getElementById('e-soma-dobras');
+    if (somaEl && !somaEl.value) somarDobrasAutomatico();
+  }
+  recalcularPreviewAvaliacao();
+  return preenchidos;
+}
+
+async function completarCamposPdfComIAV3() {
+  if (!ultimoTextoBrutoPdfV3 || ultimoTextoBrutoPdfV3.trim().length < 20) {
+    return alert('Nenhum texto de PDF disponível. Se o PDF for uma imagem escaneada, digite as medidas manualmente ou exporte o PDF original do nutricionista.');
+  }
+  const statusEl = document.getElementById('status-pdf');
+  if (statusEl) statusEl.innerHTML = '⏳ <strong>IA analisando o texto do PDF para preencher campos faltantes...</strong>';
+
+  const promptExtracao = [
+    'Extraia os dados numéricos desta avaliação física e responda APENAS com um JSON válido (sem texto extra e sem markdown) contendo exatamente estas chaves (use null se não existir no texto):',
+    '{"data":"YYYY-MM-DD","peso":null,"altura":null,"pescoco":null,"bf":null,"bfClass":null,"massaMagra":null,"massaGorda":null,"massaResidual":null,"imc":null,"imcClass":null,"rcq":null,"rcqRisco":null,"cmb":null,"cmbClass":null,"densidade":null,"somaDobras":null,"dTricipital":null,"dSubescapular":null,"dAxilar":null,"dToracica":null,"dAbdominal":null,"dSuprailiaca":null,"dCoxa":null,"torax":null,"ombro":null,"cintura":null,"quadril":null,"abdomen":null,"bracoDirRel":null,"bracoEsqRel":null,"bracoDirCon":null,"bracoEsqCon":null,"coxaDir":null,"coxaEsq":null,"pantDir":null,"pantEsq":null}',
+    'TEXTO DO PDF:',
+    ultimoTextoBrutoPdfV3.slice(0, 7000)
+  ].join('\n');
+
+  try {
+    const resp = await fetch('/api/ia', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'chat',
+        role: currentProfile?.role || 'student',
+        studentData: coletarResumoDadosParaIA(),
+        question: promptExtracao,
+        history: []
+      })
+    });
+    const data = await resp.json();
+    const raw = (data && data.reply) ? data.reply : '';
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('A IA não retornou JSON estruturado.');
+    const parsed = JSON.parse(jsonMatch[0]);
+    const novos = aplicarObjetoExtraidoNosCamposV3(parsed, false);
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#10b981; font-weight:700;">🤖 IA concluiu a leitura! +${novos} campo(s) extra(s) preenchido(s) automaticamente.</span>`;
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#f59e0b;">⚠️ Leitura IA indisponível agora (${escapeHtml(err.message)}). Os dados extraídos localmente permanecem preenchidos.</span>`;
+    }
+  }
+}
+window.completarCamposPdfComIAV3 = completarCamposPdfComIAV3;
+
+// Sobrescreve lerPdfAvaliacao com extração estruturada + bilaterais + botão IA + destaque visual real
+lerPdfAvaliacao = async function (event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('status-pdf');
+  const anexoStatusEl = document.getElementById('pdf-anexo-status');
+  const summaryEl = document.getElementById('ai-extract-summary');
+  limparDestaquesPdfV3();
+
+  if (statusEl) statusEl.textContent = '⏳ Lendo tabela e medidas completas do PDF...';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+
+    const readerDataUrl = new FileReader();
+    readerDataUrl.onload = () => {
+      pdfTempAvaliacao = {
+        nome: file.name,
+        dataUrl: file.size <= 3500000 ? readerDataUrl.result : ''
+      };
+      if (anexoStatusEl) {
+        anexoStatusEl.innerHTML = `<span class="pdf-attachment-badge">📎 PDF anexado: ${escapeHtml(file.name)}</span>`;
+      }
+    };
+    readerDataUrl.readAsDataURL(file);
+
+    const { linhas, textoCompleto } = await extrairTextoEstruturadoPdfV3(arrayBuffer);
+    ultimoTextoBrutoPdfV3 = textoCompleto;
+
+    alternarModoAvaliacao('completo');
+
+    const extraido = extrairDadosEstruturadosDoTextoPdfV3(linhas, textoCompleto);
+    const qtdLocal = aplicarObjetoExtraidoNosCamposV3(extraido, true);
+
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#10b981; font-weight:700;">✓ PDF "${escapeHtml(file.name)}" lido! ${qtdLocal} campo(s) preenchido(s) automaticamente (destacados em verde).</span>`;
+    }
+
+    if (summaryEl) {
+      summaryEl.classList.add('visible');
+      summaryEl.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <strong>📄 Leitura Concluída (${escapeHtml(file.name)}) — ${qtdLocal} campos preenchidos</strong>
+          <button type="button" class="btn-outline" style="padding:5px 10px; font-size:12px;" onclick="completarCamposPdfComIAV3()">🤖 Refinar / Completar com IA</button>
+        </div>
+        <div style="margin-top:6px;">
+          • Data: <strong>${extraido.data || '--'}</strong> | Peso: <strong>${extraido.peso ?? '--'} kg</strong> | % Gordura: <strong>${extraido.bf ?? '--'}%</strong> | Massa Magra: <strong>${extraido.massaMagra ?? '--'} kg</strong><br>
+          • Bilaterais lidas — Braço Rel (E/D): <strong>${extraido.bracoEsqRel ?? '--'} / ${extraido.bracoDirRel ?? '--'} cm</strong> | Coxa (E/D): <strong>${extraido.coxaEsq ?? '--'} / ${extraido.coxaDir ?? '--'} cm</strong> | Panturrilha (E/D): <strong>${extraido.pantEsq ?? '--'} / ${extraido.pantDir ?? '--'} cm</strong><br>
+          <small class="text-muted">Os campos preenchidos de verdade estão destacados com borda verde abaixo. Confira e clique em <strong>Salvar Avaliação</strong>.</small>
+        </div>
+      `;
+    }
+
+    // Se o PDF tiver texto mas poucos campos casaram no regex, tenta completar automaticamente com a IA
+    if (qtdLocal < 6 && textoCompleto.trim().length > 60) {
+      completarCamposPdfComIAV3();
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Erro ao ler PDF: ' + err.message;
+  }
+};
+window.lerPdfAvaliacao = lerPdfAvaliacao;
+
+// ================= EDIÇÃO COMPLETA DE AVALIAÇÕES ANTIGAS =================
+function editarAvaliacao(idx) {
+  const av = db.avaliacoes[idx];
+  if (!av) return;
+
+  limparDestaquesPdfV3();
+  const editIdxEl = document.getElementById('e-edit-index');
+  if (editIdxEl) editIdxEl.value = String(idx);
+
+  const temDadosProf = av.origem === 'profissional' || av.pdfNome || av.somaDobras || av.bracoDirRel || av.coxaDir || av.massaMagra;
+  alternarModoAvaliacao(temDadosProf ? 'completo' : 'casa');
+
+  const d = av.dobras || {};
+  aplicarObjetoExtraidoNosCamposV3({
+    data: av.data,
+    peso: av.peso,
+    altura: av.altura || db.perfil.altura,
+    pescoco: av.pescoco,
+    bf: av.bf,
+    bfClass: av.bfClass,
+    massaMagra: av.massaMagra,
+    massaGorda: av.massaGorda,
+    massaResidual: av.massaResidual,
+    imc: av.imc,
+    imcClass: av.imcClass,
+    rcq: av.rcq,
+    rcqRisco: av.rcqRisco,
+    cmb: av.cmb,
+    cmbClass: av.cmbClass,
+    densidade: av.densidade,
+    somaDobras: av.somaDobras,
+    dTricipital: d.tricipital,
+    dSubescapular: d.subescapular,
+    dAxilar: d.axilar,
+    dToracica: d.toracica,
+    dAbdominal: d.abdominal,
+    dSuprailiaca: d.suprailiaca,
+    dCoxa: d.coxa,
+    torax: av.torax,
+    ombro: av.ombro,
+    cintura: av.cintura,
+    quadril: av.quadril,
+    abdomen: av.abdomen,
+    braco: av.braco,
+    bracoDirRel: av.bracoDirRel,
+    bracoEsqRel: av.bracoEsqRel,
+    bracoDirCon: av.bracoDirCon,
+    bracoEsqCon: av.bracoEsqCon,
+    coxa: av.coxa,
+    coxaDir: av.coxaDir,
+    coxaEsq: av.coxaEsq,
+    panturrilha: av.panturrilha,
+    pantDir: av.panturrilhaDir,
+    pantEsq: av.panturrilhaEsq
+  }, true);
+
+  fotosTempAvaliacao = { ...(av.fotos || {}) };
+  ['frente', 'dir', 'esq', 'costas'].forEach(a => {
+    const prev = document.getElementById('prev-' + a);
+    const lbl = document.getElementById('lbl-' + a);
+    if (fotosTempAvaliacao[a]) {
+      if (prev) { prev.src = fotosTempAvaliacao[a]; prev.style.display = 'block'; }
+      if (lbl) lbl.style.display = 'none';
+    } else {
+      if (prev) prev.style.display = 'none';
+      if (lbl) lbl.style.display = 'block';
+    }
+  });
+
+  pdfTempAvaliacao = av.pdfNome ? { nome: av.pdfNome, dataUrl: av.pdfDataUrl || '' } : null;
+  const anexoEl = document.getElementById('pdf-anexo-status');
+  if (anexoEl) {
+    anexoEl.innerHTML = av.pdfNome
+      ? `<span class="pdf-attachment-badge">📎 PDF atual mantido: ${escapeHtml(av.pdfNome)}</span>`
+      : '';
+  }
+
+  const banner = document.getElementById('banner-edicao-avaliacao');
+  const txtBanner = document.getElementById('texto-edicao-avaliacao');
+  const btnSalvar = document.getElementById('btn-salvar-avaliacao');
+  if (banner) banner.classList.add('visible');
+  if (txtBanner) txtBanner.textContent = `✏️ Editando avaliação de ${formatarDataBR(av.data)} (${av.peso} kg) — ajuste os campos e salve.`;
+  if (btnSalvar) btnSalvar.textContent = '💾 Salvar Alterações na Avaliação';
+
+  const cardForm = banner ? banner.closest('.card') : null;
+  if (cardForm) cardForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.editarAvaliacao = editarAvaliacao;
+
+function cancelarEdicaoAvaliacao() {
+  const editIdxEl = document.getElementById('e-edit-index');
+  if (editIdxEl) editIdxEl.value = '';
+  const banner = document.getElementById('banner-edicao-avaliacao');
+  if (banner) banner.classList.remove('visible');
+  const btnSalvar = document.getElementById('btn-salvar-avaliacao');
+  if (btnSalvar) btnSalvar.textContent = '💾 Salvar Avaliação & Sincronizar Plataforma';
+
+  limparDestaquesPdfV3();
+  fotosTempAvaliacao = {};
+  pdfTempAvaliacao = null;
+  ['frente', 'dir', 'esq', 'costas'].forEach(a => {
+    const prev = document.getElementById('prev-' + a);
+    const lbl = document.getElementById('lbl-' + a);
+    const camIn = document.getElementById('cam-' + a);
+    const galIn = document.getElementById('foto-' + a);
+    if (prev) prev.style.display = 'none';
+    if (lbl) lbl.style.display = 'block';
+    if (camIn) camIn.value = '';
+    if (galIn) galIn.value = '';
+  });
+
+  [
+    'e-peso', 'e-pescoco', 'e-cintura', 'e-abdomen', 'e-quadril', 'e-torax', 'e-ombro',
+    'e-braco', 'e-braco-dir-rel', 'e-braco-esq-rel', 'e-braco-dir-con', 'e-braco-esq-con',
+    'e-coxa', 'e-coxa-dir', 'e-coxa-esq', 'e-panturrilha', 'e-panturrilha-dir', 'e-panturrilha-esq',
+    'e-bf', 'e-bf-class', 'e-massa-magra', 'e-massa-gorda', 'e-massa-residual',
+    'e-imc', 'e-imc-class', 'e-rcq', 'e-rcq-risco', 'e-cmb', 'e-cmb-class', 'e-densidade', 'e-soma-dobras',
+    'e-dobra-tricipital', 'e-dobra-subescapular', 'e-dobra-axilar',
+    'e-dobra-toracica', 'e-dobra-abdominal', 'e-dobra-suprailiaca', 'e-dobra-coxa',
+    'pdf-input-avaliacao'
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = '';
+      if (el.dataset) el.dataset.manual = '';
+    }
+  });
+
+  const eData = document.getElementById('e-data');
+  if (eData) eData.value = obterDataHojeISO();
+  const statusPdf = document.getElementById('status-pdf');
+  const anexoStatusPdf = document.getElementById('pdf-anexo-status');
+  const summaryPdf = document.getElementById('ai-extract-summary');
+  if (statusPdf) statusPdf.textContent = 'Nenhum PDF selecionado ainda.';
+  if (anexoStatusPdf) anexoStatusPdf.innerHTML = '';
+  if (summaryPdf) {
+    summaryPdf.classList.remove('visible');
+    summaryPdf.innerHTML = '';
+  }
+}
+window.cancelarEdicaoAvaliacao = cancelarEdicaoAvaliacao;
+
+// Sobrescreve registrarAvaliacao para suportar tanto NOVA avaliação quanto EDIÇÃO com auditoria
+const _origRegistrarAvaliacaoV3 = registrarAvaliacao;
+registrarAvaliacao = async function () {
+  const editIdxRaw = document.getElementById('e-edit-index')?.value ?? '';
+  if (editIdxRaw === '' || !db.avaliacoes[Number(editIdxRaw)]) {
+    limparDestaquesPdfV3();
+    return _origRegistrarAvaliacaoV3();
+  }
+
+  const idx = Number(editIdxRaw);
+  const antiga = db.avaliacoes[idx];
+  const numVal = (id) => {
+    const v = parseFloat(String(document.getElementById(id)?.value || '').replace(',', '.'));
+    return !isNaN(v) && v > 0 ? v : 0;
+  };
+  const strVal = (id) => (document.getElementById(id)?.value || '').trim();
+
+  const data = strVal('e-data') || antiga.data || obterDataHojeISO();
+  const peso = numVal('e-peso') || antiga.peso || 0;
+  const altura = normalizarAlturaCm(document.getElementById('e-altura')?.value) || normalizarAlturaCm(antiga.altura) || normalizarAlturaCm(db.perfil.altura);
+  const pescoco = numVal('e-pescoco');
+  const cintura = numVal('e-cintura');
+  const abdomen = numVal('e-abdomen');
+  const quadril = numVal('e-quadril');
+  const torax = numVal('e-torax');
+  const ombro = numVal('e-ombro');
+  const bracoDirRel = numVal('e-braco-dir-rel');
+  const bracoEsqRel = numVal('e-braco-esq-rel');
+  const bracoDirCon = numVal('e-braco-dir-con');
+  const bracoEsqCon = numVal('e-braco-esq-con');
+  const braco = numVal('e-braco') || bracoDirRel || bracoEsqRel;
+  const coxaDir = numVal('e-coxa-dir');
+  const coxaEsq = numVal('e-coxa-esq');
+  const coxa = numVal('e-coxa') || coxaDir || coxaEsq;
+  const pantDir = numVal('e-panturrilha-dir');
+  const pantEsq = numVal('e-panturrilha-esq');
+  const panturrilha = numVal('e-panturrilha') || pantDir || pantEsq;
+
+  let bf = numVal('e-bf');
+  if (bf >= 100) bf = 0;
+  if (!bf && altura > 0 && pescoco > 0 && cintura > 0) {
+    bf = calcularGorduraMarinhaEUA(db.perfil.sexo, altura, pescoco, cintura, quadril) || 0;
+  }
+  let massaGorda = numVal('e-massa-gorda') || (peso && bf ? Number((peso * (bf / 100)).toFixed(1)) : 0);
+  let massaMagra = numVal('e-massa-magra') || (peso && bf ? Number((peso - massaGorda).toFixed(1)) : 0);
+  const imc = numVal('e-imc') || (peso && altura ? Number((peso / Math.pow(altura / 100, 2)).toFixed(1)) : 0);
+  const rcq = numVal('e-rcq') || (cintura && quadril ? Number((cintura / quadril).toFixed(2)) : 0);
+
+  db.avaliacoes[idx] = {
+    ...antiga,
+    data,
+    peso,
+    altura,
+    pescoco,
+    bf,
+    bfClass: strVal('e-bf-class'),
+    massaMagra,
+    massaGorda,
+    massaResidual: numVal('e-massa-residual'),
+    imc,
+    imcClass: strVal('e-imc-class') || (imc ? classificarIMC(imc) : ''),
+    rcq,
+    rcqRisco: strVal('e-rcq-risco') || (rcq ? classificarRCQ(rcq, db.perfil.sexo) : ''),
+    cmb: numVal('e-cmb'),
+    cmbClass: strVal('e-cmb-class'),
+    densidade: numVal('e-densidade'),
+    somaDobras: numVal('e-soma-dobras'),
+    cintura,
+    abdomen,
+    quadril,
+    torax,
+    ombro,
+    braco,
+    bracoDirRel,
+    bracoEsqRel,
+    bracoDirCon,
+    bracoEsqCon,
+    coxa,
+    coxaDir,
+    coxaEsq,
+    panturrilha,
+    panturrilhaDir: pantDir,
+    panturrilhaEsq: pantEsq,
+    dobras: {
+      tricipital: numVal('e-dobra-tricipital'),
+      subescapular: numVal('e-dobra-subescapular'),
+      axilar: numVal('e-dobra-axilar'),
+      toracica: numVal('e-dobra-toracica'),
+      abdominal: numVal('e-dobra-abdominal'),
+      suprailiaca: numVal('e-dobra-suprailiaca'),
+      coxa: numVal('e-dobra-coxa')
+    },
+    pdfNome: pdfTempAvaliacao ? pdfTempAvaliacao.nome : (antiga.pdfNome || ''),
+    pdfDataUrl: pdfTempAvaliacao ? pdfTempAvaliacao.dataUrl : (antiga.pdfDataUrl || ''),
+    fotos: { ...(antiga.fotos || {}), ...fotosTempAvaliacao }
+  };
+
+  db.avaliacoes.sort((a, b) => a.data.localeCompare(b.data));
+  auditarAvaliacaoSeguraV3(
+    `Edição Avaliação (${formatarDataBR(data)})`,
+    `Peso ${antiga.peso}kg / BF ${antiga.bf || '--'}%`,
+    `Peso ${peso}kg / BF ${bf || '--'}%`
+  );
+  cancelarEdicaoAvaliacao();
+  salvarDB();
+  atualizarTudo();
+  alert('Avaliação atualizada com sucesso!');
+};
+window.registrarAvaliacao = registrarAvaliacao;
+
+// ================= ABRIR PDF ORIGINAL DO NUTRICIONISTA (COMPATÍVEL COM MOBILE) =================
+abrirPdfAnexoAvaliacao = function (idx) {
+  const av = db.avaliacoes[idx];
+  if (!av || !av.pdfDataUrl) {
+    return alert('O arquivo PDF original não foi anexado (ou excedia 3,5 MB). Use o botão "Laudo V3" para visualizar ou baixar o relatório completo.');
+  }
+  try {
+    const partes = av.pdfDataUrl.split(',');
+    const bin = atob(partes[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(blob);
+    const win = window.open(blobUrl, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = av.pdfNome || `avaliacao-${av.data}.pdf`;
+      a.click();
+    }
+  } catch (e) {
+    const a = document.createElement('a');
+    a.href = av.pdfDataUrl;
+    a.download = av.pdfNome || `avaliacao-${av.data}.pdf`;
+    a.click();
+  }
+};
+window.abrirPdfAnexoAvaliacao = abrirPdfAnexoAvaliacao;
+
+// ================= LAUDO COMPLETO V3 (CASA & NUTRICIONISTA): ANÁLISE + METABOLISMO + MACROS + PDF =================
+function gerarAnaliseCorporalTextoV3(av, avAnterior) {
+  const sexo = db.perfil.sexo || 'masculino';
+  const altCm = normalizarAlturaCm(av.altura) || normalizarAlturaCm(db.perfil.altura);
+  const altM = altCm / 100;
+  const imc = av.imc || (altM > 0 && av.peso > 0 ? Number((av.peso / (altM * altM)).toFixed(1)) : 0);
+  const rcq = av.rcq || (av.cintura && av.quadril ? Number((av.cintura / av.quadril).toFixed(2)) : 0);
+  const rce = (av.cintura && altCm) ? Number((av.cintura / altCm).toFixed(2)) : 0;
+  const pontos = [];
+
+  if (imc > 0) {
+    const clsImc = av.imcClass || classificarIMC(imc);
+    pontos.push(`<strong>Índice de Massa Corporal (IMC ${imc.toFixed(1)}):</strong> Classificado como <strong>${escapeHtml(clsImc)}</strong>.`);
+  }
+
+  if (av.bf > 0) {
+    let faixaBf = 'Adequado / Atlético';
+    if (sexo === 'feminino') {
+      if (av.bf < 16) faixaBf = 'Muito Baixo (Essencial/Atleta)';
+      else if (av.bf <= 24) faixaBf = 'Atlético / Ótimo';
+      else if (av.bf <= 31) faixaBf = 'Moderado / Adequado';
+      else faixaBf = 'Elevado (Priorizar déficit calórico e treino de força)';
+    } else {
+      if (av.bf < 10) faixaBf = 'Muito Baixo (Atleta)';
+      else if (av.bf <= 17) faixaBf = 'Atlético / Ótimo';
+      else if (av.bf <= 24) faixaBf = 'Moderado / Adequado';
+      else faixaBf = 'Elevado (Priorizar redução de gordura preservando massa magra)';
+    }
+    const mm = av.massaMagra || Number((av.peso * (1 - av.bf / 100)).toFixed(1));
+    const mg = av.massaGorda || Number((av.peso * (av.bf / 100)).toFixed(1));
+    pontos.push(`<strong>Composição Corporal (${Number(av.bf).toFixed(1)}% gordura):</strong> ${faixaBf}. Estimativa de <strong>${mm} kg</strong> de massa magra e <strong>${mg} kg</strong> de massa gorda.`);
+  } else {
+    pontos.push(`<strong>Composição Corporal:</strong> % de gordura ainda não calculado. Para estimativa automática em casa, informe altura, pescoço e cintura${sexo === 'feminino' ? ' e quadril' : ''}.`);
+  }
+
+  if (rcq > 0 || rce > 0) {
+    const riscoRcq = av.rcqRisco || (rcq ? classificarRCQ(rcq, sexo) : '');
+    const statusRce = rce > 0 ? (rce < 0.5 ? 'Saudável (< 0,50)' : rce < 0.55 ? 'Atenção (0,50–0,54)' : 'Risco aumentado (≥ 0,55)') : '';
+    pontos.push(`<strong>Distribuição Abdominal & Saúde Metabólica:</strong> ${rcq ? `RCQ em <strong>${rcq.toFixed(2)}</strong> (${riscoRcq})` : ''}${rcq && rce ? ' • ' : ''}${rce ? `Relação Cintura/Altura em <strong>${rce.toFixed(2)}</strong> (${statusRce})` : ''}.`);
+  }
+
+  if (db.perfil.metaPeso && Number(db.perfil.metaPeso) > 0 && av.peso > 0) {
+    const diffMeta = Number((av.peso - Number(db.perfil.metaPeso)).toFixed(1));
+    if (Math.abs(diffMeta) <= 0.5) {
+      pontos.push(`<strong>Meta de Peso (${db.perfil.metaPeso} kg):</strong> Você está na sua faixa alvo! Foco em recomposição e manutenção.`);
+    } else if (diffMeta > 0) {
+      pontos.push(`<strong>Meta de Peso (${db.perfil.metaPeso} kg):</strong> Faltam <strong>${diffMeta.toFixed(1)} kg</strong> para atingir sua meta (estratégia sugerida: déficit moderado com proteína alta).`);
+    } else {
+      pontos.push(`<strong>Meta de Peso (${db.perfil.metaPeso} kg):</strong> Faltam <strong>+${Math.abs(diffMeta).toFixed(1)} kg</strong> para atingir sua meta (estratégia sugerida: superávit controlado e progressão de carga).`);
+    }
+  }
+
+  if (avAnterior) {
+    const dPeso = formatarDelta(avAnterior.peso, av.peso, 'kg');
+    const dCint = formatarDelta(avAnterior.cintura, av.cintura, 'cm');
+    const dBf = formatarDelta(avAnterior.bf, av.bf, '%');
+    pontos.push(`<strong>Evolução vs Avaliação Anterior (${formatarDataBR(avAnterior.data)}):</strong> Peso <strong>${dPeso}</strong>${dBf !== '--' ? ` • % Gordura <strong>${dBf}</strong>` : ''}${dCint !== '--' ? ` • Cintura <strong>${dCint}</strong>` : ''}.`);
+  }
+
+  return pontos;
+}
+
+function montarHtmlLaudoCompletoV3(idx) {
+  const av = db.avaliacoes[idx];
+  if (!av) return '';
+  const avAnterior = idx > 0 ? db.avaliacoes[idx - 1] : null;
+  const altCm = normalizarAlturaCm(av.altura) || normalizarAlturaCm(db.perfil.altura);
+  const altM = altCm / 100;
+  const mGorda = av.massaGorda || (av.bf ? Number((av.peso * (av.bf / 100)).toFixed(1)) : 0);
+  const mMagra = av.massaMagra || (av.bf ? Number((av.peso - mGorda).toFixed(1)) : 0);
+  const imc = av.imc || (altM > 0 && av.peso > 0 ? Number((av.peso / (altM * altM)).toFixed(1)) : 0);
+  const rcq = av.rcq || (av.cintura && av.quadril ? Number((av.cintura / av.quadril).toFixed(2)) : 0);
+
+  const macros = calcularMacrosRecomendados(
+    av.peso,
+    altCm,
+    Number(db.perfil.idade) || 30,
+    db.perfil.sexo,
+    Number(db.perfil.metaPeso) || 0
+  );
+
+  const analisePontos = gerarAnaliseCorporalTextoV3(av, avAnterior);
+  const medidas = [
+    ['Pescoço', av.pescoco],
+    ['Ombro', av.ombro],
+    ['Tórax / Peitoral', av.torax],
+    ['Cintura', av.cintura],
+    ['Abdômen', av.abdomen],
+    ['Quadril', av.quadril],
+    ['Braço Geral', av.braco],
+    ['Braço Dir. Relaxado', av.bracoDirRel],
+    ['Braço Esq. Relaxado', av.bracoEsqRel],
+    ['Braço Dir. Contraído', av.bracoDirCon],
+    ['Braço Esq. Contraído', av.bracoEsqCon],
+    ['Coxa Medial Geral', av.coxa],
+    ['Coxa Medial Dir.', av.coxaDir],
+    ['Coxa Medial Esq.', av.coxaEsq],
+    ['Panturrilha Geral', av.panturrilha],
+    ['Panturrilha Dir.', av.panturrilhaDir],
+    ['Panturrilha Esq.', av.panturrilhaEsq]
+  ].filter(([, v]) => Number(v) > 0);
+
+  const d = av.dobras || {};
+  const dobrasLista = [
+    ['Tricipital', d.tricipital],
+    ['Subescapular', d.subescapular],
+    ['Axilar Média', d.axilar],
+    ['Torácica', d.toracica],
+    ['Abdominal', d.abdominal],
+    ['Suprailíaca', d.suprailiaca],
+    ['Coxa', d.coxa]
+  ].filter(([, v]) => Number(v) > 0);
+
+  return `
+    <div style="font-family:Arial,sans-serif; color:#0f172a; line-height:1.5;">
+      <div style="border-bottom:3px solid #073b3a; padding-bottom:12px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:8px;">
+        <div>
+          <div style="font-size:11px; font-weight:700; color:#0d9488; letter-spacing:1px;">V3 FITNESS • LAUDO DE AVALIAÇÃO FÍSICA</div>
+          <h2 style="margin:2px 0 0; color:#073b3a; font-size:21px;">${escapeHtml(db.perfil.nome)}</h2>
+        </div>
+        <div style="font-size:12.5px; color:#475569; text-align:right;">
+          <div><strong>Data:</strong> ${formatarDataBR(av.data)}</div>
+          <div><strong>Origem:</strong> ${av.origem === 'profissional' || av.pdfNome ? 'Avaliação Completa / Nutricionista' : 'Medição em Casa (Fita Métrica)'}</div>
+          <div><strong>Sexo/Idade/Altura:</strong> ${db.perfil.sexo === 'feminino' ? 'Fem' : 'Masc'} • ${db.perfil.idade || '--'} anos • ${altCm ? altCm + ' cm' : '--'}</div>
+        </div>
+      </div>
+
+      <h3 style="color:#073b3a; font-size:14px; margin:0 0 8px; text-transform:uppercase;">1. Composição Corporal & Índices</h3>
+      <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:16px;">
+        <tr style="background:#073b3a; color:#ffffff;">
+          <th style="padding:8px;">Peso</th>
+          <th style="padding:8px;">% Gordura</th>
+          <th style="padding:8px;">Massa Magra</th>
+          <th style="padding:8px;">Massa Gorda</th>
+          <th style="padding:8px;">IMC</th>
+          <th style="padding:8px;">RCQ</th>
+        </tr>
+        <tr style="text-align:center; background:#f8fafc; border-bottom:1px solid #cbd5e1;">
+          <td style="padding:8px;"><strong>${Number(av.peso).toFixed(1)} kg</strong></td>
+          <td style="padding:8px;"><strong>${av.bf ? Number(av.bf).toFixed(1) + '%' : '--'}</strong></td>
+          <td style="padding:8px;">${mMagra ? mMagra.toFixed(1) + ' kg' : '--'}</td>
+          <td style="padding:8px;">${mGorda ? mGorda.toFixed(1) + ' kg' : '--'}</td>
+          <td style="padding:8px;">${imc ? imc.toFixed(1) + ' (' + escapeHtml(av.imcClass || classificarIMC(imc)) + ')' : '--'}</td>
+          <td style="padding:8px;">${rcq ? rcq.toFixed(2) + ' (' + escapeHtml(av.rcqRisco || classificarRCQ(rcq, db.perfil.sexo)) + ')' : '--'}</td>
+        </tr>
+      </table>
+
+      <h3 style="color:#073b3a; font-size:14px; margin:0 0 8px; text-transform:uppercase;">2. Metabolismo & Sugestão Diária de Macros</h3>
+      ${macros ? `
+        <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:16px;">
+          <tr style="background:#ecfeff; color:#073b3a; border:1px solid #a5f3fc;">
+            <th style="padding:8px;">TMB (Basal)</th>
+            <th style="padding:8px;">Gasto Diário</th>
+            <th style="padding:8px;">Meta Calórica</th>
+            <th style="padding:8px;">Proteína</th>
+            <th style="padding:8px;">Carboidratos</th>
+            <th style="padding:8px;">Gorduras / Água</th>
+          </tr>
+          <tr style="text-align:center; border:1px solid #cbd5e1;">
+            <td style="padding:8px;">${macros.tmb} kcal</td>
+            <td style="padding:8px;">${macros.gasto} kcal</td>
+            <td style="padding:8px;"><strong>${macros.kcalAlvo} kcal</strong></td>
+            <td style="padding:8px; color:#059669;"><strong>${macros.protG} g</strong></td>
+            <td style="padding:8px;">${macros.carbG} g</td>
+            <td style="padding:8px;">${macros.gordG} g / ${macros.aguaMl} ml</td>
+          </tr>
+        </table>
+      ` : '<p style="font-size:12.5px; color:#64748b; margin-bottom:16px;">Informe peso e altura para gerar a estimativa metabólica.</p>'}
+
+      <h3 style="color:#073b3a; font-size:14px; margin:0 0 8px; text-transform:uppercase;">3. Medidas Corporais Registradas (cm)</h3>
+      ${medidas.length ? `
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px;">
+          ${medidas.map(([nome, val]) => `
+            <div style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-size:12.5px;">
+              <span style="color:#64748b; display:block; font-size:11px;">${escapeHtml(nome)}</span>
+              <strong>${Number(val).toFixed(1)} cm</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : '<p style="font-size:12.5px; color:#64748b; margin-bottom:16px;">Nenhuma circunferência registrada nesta avaliação.</p>'}
+
+      ${dobrasLista.length ? `
+        <h3 style="color:#073b3a; font-size:14px; margin:0 0 8px; text-transform:uppercase;">4. Dobras Cutâneas (mm)${av.somaDobras ? ` — Somatório: ${av.somaDobras} mm` : ''}</h3>
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:16px;">
+          ${dobrasLista.map(([nome, val]) => `
+            <div style="padding:7px 9px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; font-size:12px;">
+              <span style="color:#64748b; display:block; font-size:10.5px;">${escapeHtml(nome)}</span>
+              <strong>${Number(val).toFixed(1)} mm</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <h3 style="color:#073b3a; font-size:14px; margin:0 0 8px; text-transform:uppercase;">${dobrasLista.length ? '5' : '4'}. Parecer & Análise Corporal Automática</h3>
+      <div style="padding:12px 14px; border-radius:10px; background:#f0fdf4; border:1px solid #86efac; font-size:12.5px;">
+        <ul style="margin:0; padding-left:18px;">
+          ${analisePontos.map(p => `<li style="margin-bottom:6px;">${p}</li>`).join('')}
+        </ul>
+      </div>
+
+      <p style="margin-top:16px; font-size:11px; color:#64748b; text-align:center;">
+        Documento gerado automaticamente pela plataforma V3 Fitness em ${new Date().toLocaleDateString('pt-BR')}. Cálculos estimativos para acompanhamento físico.
+      </p>
+    </div>
+  `;
+}
+
+function garantirModalLaudoV3() {
+  let overlay = document.getElementById('v3-laudo-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'v3-laudo-overlay';
+    overlay.className = 'v3-laudo-overlay';
+    overlay.onclick = (e) => { if (e.target === overlay) fecharModalLaudoV3(); };
+    overlay.innerHTML = `
+      <div class="v3-laudo-modal">
+        <div class="v3-laudo-topbar">
+          <strong>📄 Laudo Completo da Avaliação — V3 Fitness</strong>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-emerald" style="padding:6px 12px; font-size:12px;" onclick="baixarLaudoAvaliacaoPDF(indiceLaudoModalAtualV3)">📥 Baixar PDF</button>
+            <button type="button" class="btn-outline" style="padding:6px 12px; font-size:12px; color:#fff; border-color:rgba(255,255,255,0.4);" onclick="fecharModalLaudoV3()">✕ Fechar</button>
+          </div>
+        </div>
+        <div id="v3-laudo-body" class="v3-laudo-body"></div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+  }
+  return overlay;
+}
+
+function visualizarLaudoAvaliacao(idx) {
+  if (!db.avaliacoes[idx]) return;
+  indiceLaudoModalAtualV3 = idx;
+  const overlay = garantirModalLaudoV3();
+  const body = document.getElementById('v3-laudo-body');
+  if (body) body.innerHTML = montarHtmlLaudoCompletoV3(idx);
+  overlay.classList.add('open');
+}
+window.visualizarLaudoAvaliacao = visualizarLaudoAvaliacao;
+
+function fecharModalLaudoV3() {
+  const overlay = document.getElementById('v3-laudo-overlay');
+  if (overlay) overlay.classList.remove('open');
+}
+window.fecharModalLaudoV3 = fecharModalLaudoV3;
+
+function baixarLaudoAvaliacaoPDF(idx) {
+  const av = db.avaliacoes[idx];
+  if (!av) return;
+  const html = `<div style="padding:18px; background:#ffffff;">${montarHtmlLaudoCompletoV3(idx)}</div>`;
+  const nomeArq = `v3-laudo-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}-${av.data}.pdf`;
+  gerarArquivoPDFDireto(html, nomeArq);
+}
+window.baixarLaudoAvaliacaoPDF = baixarLaudoAvaliacaoPDF;
+
+// Atualiza também o botão geral "Exportar PDF" da aba Avaliação para usar o laudo completo
+exportarAvaliacaoPDF = function () {
+  if (!db.avaliacoes || db.avaliacoes.length === 0) {
+    return alert('Registre pelo menos uma avaliação física antes de exportar o PDF.');
+  }
+  baixarLaudoAvaliacaoPDF(db.avaliacoes.length - 1);
+};
+window.exportarAvaliacaoPDF = exportarAvaliacaoPDF;
+
+// Sobrescreve renderizarAvaliacoes adicionando Ver/Baixar Laudo PDF em TODAS as linhas + Botão Editar
+renderizarAvaliacoes = function () {
+  const temAv = db.avaliacoes && db.avaliacoes.length > 0;
+  const altM = normalizarAlturaCm(db.perfil.altura) / 100;
+
+  if (!temAv) {
+    atualizarCardsCalculadoraMetabolica(0, 0, 0, '');
+    const histAv = document.getElementById('historico-avaliacoes');
+    if (histAv) {
+      histAv.innerHTML = '<tr><td colspan="10" style="text-align:center; color:#71717a;">Nenhuma avaliação física registrada ainda.</td></tr>';
+    }
+    const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
+    if (sel1 && sel2) {
+      sel1.innerHTML = '<option value="">Sem avaliações</option>';
+      sel2.innerHTML = '<option value="">Sem avaliações</option>';
+    }
+    const resComp = document.getElementById('resultado-comparativo');
+    if (resComp) {
+      resComp.innerHTML = '<div class="card text-muted" style="grid-column: 1 / -1;">Nenhuma avaliação registrada para este atleta ainda.</div>';
+    }
+    const fotosBox = document.getElementById('comparativo-fotos-box');
+    if (fotosBox) fotosBox.innerHTML = '';
+    const analiseComp = document.getElementById('analise-automatica-comp');
+    if (analiseComp) {
+      analiseComp.innerHTML = '<h4>Diagnóstico Comparativo</h4><p class="text-muted">Adicione avaliações físicas na aba Avaliação & PDF para comparar métricas e fotos nos 4 ângulos.</p>';
+    }
+    atualizarSelectsComparativoGaleria();
+    return;
+  }
+
+  const u = db.avaliacoes[db.avaliacoes.length - 1];
+  const altEfetivaCm = normalizarAlturaCm(u.altura) || normalizarAlturaCm(db.perfil.altura);
+  const origemTxt = u.bfOrigem || (u.origem === 'profissional' || u.pdfNome ? 'Laudo / Profissional' : 'Medição em Casa');
+  atualizarCardsCalculadoraMetabolica(u.peso, altEfetivaCm, u.bf || 0, origemTxt);
+
+  const histAv = document.getElementById('historico-avaliacoes');
+  if (histAv) {
+    histAv.innerHTML = db.avaliacoes
+      .map((av, idx) => ({ av, idx }))
+      .reverse()
+      .map(({ av, idx }) => {
+        const qtdFotos = av.fotos ? Object.keys(av.fotos).filter(k => av.fotos[k]).length : 0;
+        const mMagra = av.massaMagra || (av.bf ? Number((av.peso * (1 - av.bf / 100)).toFixed(1)) : 0);
+        const aM = av.altura ? normalizarAlturaCm(av.altura) / 100 : altM;
+        const imcVal = av.imc || (aM > 0 && av.peso > 0 ? Number((av.peso / (aM * aM)).toFixed(1)) : 0);
+        const rcqVal = av.rcq || (av.cintura && av.quadril ? Number((av.cintura / av.quadril).toFixed(2)) : 0);
+        const cinturaRcqTxt = av.cintura
+          ? `${av.cintura} cm${rcqVal ? ' • ' + rcqVal.toFixed(2) : ''}`
+          : (rcqVal ? rcqVal.toFixed(2) : '--');
+
+        const badgeOrigem = av.origem === 'profissional' || av.pdfNome
+          ? '<span class="badge-emerald">🩺 Completo/PDF</span>'
+          : '<span class="badge-emerald">🏠 Casa</span>';
+
+        const botoesPdf = `
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            ${av.pdfDataUrl ? `<button type="button" class="pdf-attachment-badge" onclick="abrirPdfAnexoAvaliacao(${idx})" title="Abrir PDF original: ${escapeHtml(av.pdfNome || '')}">📄 PDF Nutri</button>` : ''}
+            <button type="button" class="pdf-attachment-badge" onclick="visualizarLaudoAvaliacao(${idx})" title="Visualizar laudo completo com metabolismo e análise">👁️ Ver</button>
+            <button type="button" class="btn-edit-sm" onclick="baixarLaudoAvaliacaoPDF(${idx})" title="Baixar laudo em PDF">📥 PDF</button>
+          </div>
+        `;
+
+        return `
+          <tr>
+            <td>${escapeHtml(av.data)}</td>
+            <td>${badgeOrigem}</td>
+            <td><strong>${Number(av.peso).toFixed(1)} kg</strong></td>
+            <td>${av.bf ? Number(av.bf).toFixed(1) + '%' : '--'}</td>
+            <td>${mMagra ? Number(mMagra).toFixed(1) + ' kg' : '--'}</td>
+            <td>${imcVal ? Number(imcVal).toFixed(1) : '--'}</td>
+            <td>${cinturaRcqTxt}</td>
+            <td>${qtdFotos} foto(s)</td>
+            <td>${botoesPdf}</td>
+            <td style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn-edit-sm" onclick="editarAvaliacao(${idx})" title="Editar avaliação">✏️</button>
+              <button type="button" class="btn-danger-sm" onclick="excluirAvaliacao(${idx})" title="Excluir avaliação">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+  }
+
+  const sel1 = document.getElementById('comp-av1'), sel2 = document.getElementById('comp-av2');
+  if (sel1 && sel2) {
+    const opts = db.avaliacoes.map((a, i) => `<option value="${i}">${a.data} (${a.peso} kg${a.bf ? ' / ' + a.bf + '%' : ''})</option>`).join('');
+    sel1.innerHTML = opts;
+    sel2.innerHTML = opts;
+    sel1.value = 0;
+    sel2.value = db.avaliacoes.length - 1;
+    gerarComparativo();
+  }
+  atualizarSelectsComparativoGaleria();
+};
+window.renderizarAvaliacoes = renderizarAvaliacoes;
