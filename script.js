@@ -5218,14 +5218,13 @@ function cancelarEdicaoAvaliacao() {
 window.cancelarEdicaoAvaliacao = cancelarEdicaoAvaliacao;
 
 // Sobrescreve registrarAvaliacao para suportar tanto NOVA avaliação quanto EDIÇÃO com auditoria
-const _origRegistrarAvaliacaoV3 = registrarAvaliacao;
+window._origRegistrarAvaliacaoV3_mod2 = registrarAvaliacao;
 registrarAvaliacao = async function () {
   const editIdxRaw = document.getElementById('e-edit-index')?.value ?? '';
   if (editIdxRaw === '' || !db.avaliacoes[Number(editIdxRaw)]) {
     limparDestaquesPdfV3();
-    return _origRegistrarAvaliacaoV3();
-  }
-
+return window._origRegistrarAvaliacaoV3_mod2();
+}
   const idx = Number(editIdxRaw);
   const antiga = db.avaliacoes[idx];
   const numVal = (id) => {
