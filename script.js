@@ -5715,3 +5715,692 @@ renderizarAvaliacoes = function () {
   atualizarSelectsComparativoGaleria();
 };
 window.renderizarAvaliacoes = renderizarAvaliacoes;
+// =========================================================================
+// MÓDULO ADICIONAL V3 — GERADOR DE PDF NATIVO VETORIAL (ZERO PDF EM BRANCO + FOTOS + COMPARTILHAR)
+// =========================================================================
+
+(function () {
+  let _idxLaudoNativoAtualV3 = 0;
+
+  // Carrega jsPDF 2.5.1 sob demanda (funciona em PC, Android e iPhone sem depender do print do html2canvas)
+  function carregarJsPdfV3() {
+    if (window.jspdf && window.jspdf.jsPDF) {
+      return Promise.resolve(window.jspdf.jsPDF);
+    }
+    if (window.jsPDF) {
+      return Promise.resolve(window.jsPDF);
+    }
+    return new Promise((resolve, reject) => {
+      const existente = document.getElementById('v3-jspdf-cdn');
+      if (existente) {
+        existente.addEventListener('load', () => resolve(window.jspdf?.jsPDF || window.jsPDF));
+        existente.addEventListener('error', () => reject(new Error('Falha ao carregar biblioteca jsPDF.')));
+        return;
+      }
+      const s = document.createElement('script');
+      s.id = 'v3-jspdf-cdn';
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+      s.onload = () => {
+        const Ctor = window.jspdf?.jsPDF || window.jsPDF;
+        if (Ctor) resolve(Ctor);
+        else reject(new Error('jsPDF não inicializado.'));
+      };
+      s.onerror = () => reject(new Error('Sem conexão para carregar o gerador de PDF.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // Converte qualquer imagem (JPEG/PNG/WEBP/Base64) para JPEG limpo e retorna dimensões reais
+  function prepararImagemParaPdfV3(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const maxDim = 900;
+          let w = img.naturalWidth || img.width || 400;
+          let h = img.naturalHeight || img.height || 400;
+          const escala = Math.min(1, maxDim / Math.max(w, h));
+          w = Math.max(1, Math.round(w * escala));
+          h = Math.max(1, Math.round(h * escala));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve({
+            dataUrl: canvas.toDataURL('image/jpeg', 0.90),
+            w,
+            h
+          });
+        } catch (e) {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  // Remove emojis para evitar caracteres corrompidos na fonte padrão do PDF mantendo todos os acentos em português
+  function limparTextoPdfV3(txt) {
+    return String(txt ?? '')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+      .replace(/➔/g, '->')
+      .replace(/•/g, '|')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function calcularMetabolismoNativoV3(av, altCm) {
+    const peso = Number(av.peso) || 0;
+    const altura = Number(altCm) || 0;
+    const idade = Number(db?.perfil?.idade) || 30;
+    const sexo = db?.perfil?.sexo || 'masculino';
+    const metaPeso = Number(db?.perfil?.metaPeso) || 0;
+    if (peso <= 0 || altura <= 0) return null;
+
+    if (typeof calcularMacrosRecomendados === 'function') {
+      const c = calcularMacrosRecomendados(peso, altura, idade, sexo, metaPeso);
+      if (c && c.tmb) return c;
+    }
+
+    const tmb = sexo === 'feminino'
+      ? Math.round(10 * peso + 6.25 * altura - 5 * idade - 161)
+      : Math.round(10 * peso + 6.25 * altura - 5 * idade + 5);
+    const gasto = Math.round(tmb * 1.55);
+    let kcalAlvo = gasto;
+    if (metaPeso > 0 && metaPeso < peso - 0.5) kcalAlvo = Math.max(1200, gasto - 400);
+    else if (metaPeso > peso + 0.5) kcalAlvo = gasto + 300;
+    const protG = Math.round(peso * 2.0);
+    const gordG = Math.round(peso * 0.8);
+    const carbG = Math.max(50, Math.round((kcalAlvo - (protG * 4 + gordG * 9)) / 4));
+    const aguaMl = Math.round(peso * 35);
+    return { tmb, gasto, kcalAlvo, protG, carbG, gordG, aguaMl };
+  }
+
+  function gerarLinhasAnaliseNativaV3(av, avAnterior, calc) {
+    const sexo = db?.perfil?.sexo || 'masculino';
+    const linhas = [];
+
+    if (calc.imc > 0) {
+      linhas.push(`IMC (${calc.imc.toFixed(1)}): Classificado como ${calc.imcClass}.`);
+    }
+
+    if (calc.bfVal > 0) {
+      let faixa = 'Adequado / Atlético';
+      if (sexo === 'feminino') {
+        if (calc.bfVal < 16) faixa = 'Muito Baixo (Atleta)';
+        else if (calc.bfVal <= 24) faixa = 'Atlético / Ótimo';
+        else if (calc.bfVal <= 31) faixa = 'Moderado / Adequado';
+        else faixa = 'Elevado (priorizar déficit calórico e treino de força)';
+      } else {
+        if (calc.bfVal < 10) faixa = 'Muito Baixo (Atleta)';
+        else if (calc.bfVal <= 17) faixa = 'Atlético / Ótimo';
+        else if (calc.bfVal <= 24) faixa = 'Moderado / Adequado';
+        else faixa = 'Elevado (priorizar redução de gordura preservando massa magra)';
+      }
+      linhas.push(`Composição Corporal (${calc.bfVal.toFixed(1)}% gordura): ${faixa}. Estimativa de ${calc.mMagra.toFixed(1)} kg de massa magra e ${calc.mGorda.toFixed(1)} kg de massa gorda.`);
+    } else {
+      linhas.push(`Composição Corporal: % de gordura ainda não calculado. Informe altura, pescoço e cintura${sexo === 'feminino' ? ' e quadril' : ''} para estimativa automática.`);
+    }
+
+    if (calc.rcq > 0 || calc.rce > 0) {
+      const partes = [];
+      if (calc.rcq > 0) partes.push(`RCQ em ${calc.rcq.toFixed(2)} (${calc.rcqRisco})`);
+      if (calc.rce > 0) {
+        const stRce = calc.rce < 0.5 ? 'Saudável (< 0,50)' : calc.rce < 0.55 ? 'Atenção (0,50-0,54)' : 'Risco aumentado (>= 0,55)';
+        partes.push(`Cintura/Altura em ${calc.rce.toFixed(2)} (${stRce})`);
+      }
+      linhas.push(`Saúde Metabólica e Abdominal: ${partes.join(' | ')}.`);
+    }
+
+    const metaPeso = Number(db?.perfil?.metaPeso) || 0;
+    if (metaPeso > 0 && av.peso > 0) {
+      const diff = Number((av.peso - metaPeso).toFixed(1));
+      if (Math.abs(diff) <= 0.5) {
+        linhas.push(`Meta de Peso (${metaPeso} kg): Você está na faixa alvo! Foco em recomposição e manutenção.`);
+      } else if (diff > 0) {
+        linhas.push(`Meta de Peso (${metaPeso} kg): Faltam ${diff.toFixed(1)} kg para atingir sua meta (estratégia: déficit moderado e proteína alta).`);
+      } else {
+        linhas.push(`Meta de Peso (${metaPeso} kg): Faltam +${Math.abs(diff).toFixed(1)} kg para atingir sua meta (estratégia: superávit controlado e progressão de carga).`);
+      }
+    }
+
+    if (avAnterior) {
+      const dPeso = formatarDelta(avAnterior.peso, av.peso, 'kg');
+      const dBf = formatarDelta(avAnterior.bf, calc.bfVal, '%');
+      const dCint = formatarDelta(avAnterior.cintura, av.cintura, 'cm');
+      linhas.push(`Evolução vs Avaliação Anterior (${formatarDataBR(avAnterior.data)}): Peso ${dPeso}${dBf !== '--' ? ' | % Gordura ' + dBf : ''}${dCint !== '--' ? ' | Cintura ' + dCint : ''}.`);
+    }
+
+    return linhas;
+  }
+
+  async function construirDocumentoPdfLaudoV3(idx) {
+    const av = db?.avaliacoes?.[idx];
+    if (!av) throw new Error('Avaliação não encontrada.');
+
+    const JsPDF = await carregarJsPdfV3();
+    const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    const avAnterior = idx > 0 ? db.avaliacoes[idx - 1] : null;
+    const sexo = db?.perfil?.sexo || 'masculino';
+    const altCm = normalizarAlturaCm(av.altura) || normalizarAlturaCm(db?.perfil?.altura);
+    const altM = altCm / 100;
+
+    let bfVal = Number(av.bf) || 0;
+    let bfNota = av.bfClass || '';
+    if (!bfVal && altCm > 0 && Number(av.pescoco) > 0 && Number(av.cintura) > 0 && typeof calcularGorduraMarinhaEUA === 'function') {
+      const est = calcularGorduraMarinhaEUA(sexo, altCm, Number(av.pescoco), Number(av.cintura), Number(av.quadril) || 0);
+      if (est > 0) {
+        bfVal = est;
+        bfNota = 'Estimativa Marinha EUA';
+      }
+    }
+
+    const mGorda = Number(av.massaGorda) || (bfVal && av.peso ? Number((av.peso * (bfVal / 100)).toFixed(1)) : 0);
+    const mMagra = Number(av.massaMagra) || (bfVal && av.peso ? Number((av.peso - mGorda).toFixed(1)) : 0);
+    const imc = Number(av.imc) || (altM > 0 && av.peso > 0 ? Number((av.peso / (altM * altM)).toFixed(1)) : 0);
+    const imcClass = av.imcClass || (imc ? classificarIMC(imc) : '--');
+    const rcq = Number(av.rcq) || (av.cintura && av.quadril ? Number((av.cintura / av.quadril).toFixed(2)) : 0);
+    const rcqRisco = av.rcqRisco || (rcq ? classificarRCQ(rcq, sexo) : '--');
+    const rce = (av.cintura && altCm) ? Number((av.cintura / altCm).toFixed(2)) : 0;
+
+    const macros = calcularMetabolismoNativoV3(av, altCm);
+    const metaPeso = Number(db?.perfil?.metaPeso) || 0;
+    let estrategiaTxt = 'Manutenção';
+    if (metaPeso > 0 && av.peso > 0) {
+      if (metaPeso < av.peso - 0.5) estrategiaTxt = `Déficit (Meta: ${metaPeso} kg)`;
+      else if (metaPeso > av.peso + 0.5) estrategiaTxt = `Superávit (Meta: ${metaPeso} kg)`;
+      else estrategiaTxt = `Na Meta (${metaPeso} kg)`;
+    }
+
+    const M = 14;
+    const W = 210 - M * 2; // 182 mm
+    const MAX_Y = 278;
+    let y = 14;
+
+    const garantirEspaco = (alturaNecessaria) => {
+      if (y + alturaNecessaria > MAX_Y) {
+        doc.addPage();
+        y = 16;
+      }
+    };
+
+    const desenharTituloSecao = (titulo) => {
+      garantirEspaco(12);
+      doc.setFillColor(7, 59, 58);
+      doc.rect(M, y, 3, 5.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(7, 59, 58);
+      doc.text(limparTextoPdfV3(titulo), M + 5.5, y + 4.2);
+      y += 8;
+    };
+
+    const desenharCard = (x, cy, cw, ch, bg, border, labelColor, valColor, subColor, label, valor, sub) => {
+      doc.setFillColor(bg[0], bg[1], bg[2]);
+      doc.setDrawColor(border[0], border[1], border[2]);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(x, cy, cw, ch, 2.5, 2.5, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(labelColor[0], labelColor[1], labelColor[2]);
+      doc.text(limparTextoPdfV3(label).toUpperCase(), x + 3.5, cy + 5.2);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      doc.setTextColor(valColor[0], valColor[1], valColor[2]);
+      doc.text(limparTextoPdfV3(valor), x + 3.5, cy + 12.2);
+
+      if (sub) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.4);
+        doc.setTextColor(subColor[0], subColor[1], subColor[2]);
+        const subLinhas = doc.splitTextToSize(limparTextoPdfV3(sub), cw - 7);
+        doc.text(subLinhas[0] || '', x + 3.5, cy + 17.2);
+      }
+    };
+
+    // ================= CABEÇALHO =================
+    doc.setFillColor(7, 59, 58);
+    doc.roundedRect(M, y, W, 24, 3, 3, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(110, 231, 183);
+    doc.text('V3 FITNESS  |  LAUDO COMPLETO DE AVALIAÇÃO FÍSICA', M + 5, y + 6.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(255, 255, 255);
+    doc.text(limparTextoPdfV3(db?.perfil?.nome || 'Atleta V3'), M + 5, y + 14.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(226, 232, 240);
+    const origemLabel = (av.origem === 'profissional' || av.pdfNome) ? 'Completa / Profissional' : 'Avaliação em Casa (Fita Métrica)';
+    doc.text(limparTextoPdfV3(`Perfil: ${sexo === 'feminino' ? 'Feminino' : 'Masculino'} | ${db?.perfil?.idade || '--'} anos | ${altCm ? altCm + ' cm' : '--'}`), M + 5, y + 20.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(limparTextoPdfV3(`Data: ${formatarDataBR(av.data)}`), M + W - 5, y + 10.5, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(203, 213, 225);
+    doc.text(limparTextoPdfV3(origemLabel), M + W - 5, y + 16.5, { align: 'right' });
+
+    y += 30;
+
+    // ================= 1. PAINEL DE COMPOSIÇÃO CORPORAL =================
+    desenharTituloSecao('1. PAINEL DE COMPOSIÇÃO CORPORAL & ÍNDICES');
+    const gap = 3.5;
+    const cardW = (W - gap * 2) / 3;
+    const cardH = 20.5;
+
+    desenharCard(
+      M, y, cardW, cardH,
+      [7, 59, 58], [7, 59, 58], [167, 243, 208], [255, 255, 255], [203, 213, 225],
+      'Peso Corporal',
+      `${Number(av.peso || 0).toFixed(1)} kg`,
+      metaPeso ? `Meta: ${metaPeso} kg` : 'Sem meta definida'
+    );
+    desenharCard(
+      M + cardW + gap, y, cardW, cardH,
+      [236, 253, 245], [110, 231, 183], [4, 120, 87], [6, 95, 70], [4, 120, 87],
+      '% Gordura Corporal',
+      bfVal ? `${bfVal.toFixed(1)}%` : '--',
+      bfNota || (bfVal ? 'Calculado' : 'Informe pescoço e cintura')
+    );
+    desenharCard(
+      M + (cardW + gap) * 2, y, cardW, cardH,
+      [248, 250, 252], [203, 213, 225], [71, 85, 105], [15, 23, 42], [71, 85, 105],
+      'IMC',
+      imc ? imc.toFixed(1) : '--',
+      imcClass
+    );
+
+    y += cardH + 3.5;
+
+    desenharCard(
+      M, y, cardW, cardH,
+      [248, 250, 252], [203, 213, 225], [71, 85, 105], [5, 150, 105], [100, 116, 139],
+      'Massa Magra',
+      mMagra ? `${mMagra.toFixed(1)} kg` : '--',
+      'Músculos, ossos e água'
+    );
+    desenharCard(
+      M + cardW + gap, y, cardW, cardH,
+      [248, 250, 252], [203, 213, 225], [71, 85, 105], [220, 38, 38], [100, 116, 139],
+      'Massa Gorda',
+      mGorda ? `${mGorda.toFixed(1)} kg` : '--',
+      'Reserva adiposa estimada'
+    );
+    desenharCard(
+      M + (cardW + gap) * 2, y, cardW, cardH,
+      [248, 250, 252], [203, 213, 225], [71, 85, 105], [15, 23, 42], [71, 85, 105],
+      'RCQ (Cintura / Quadril)',
+      rcq ? rcq.toFixed(2) : '--',
+      rcqRisco !== '--' ? `Risco: ${rcqRisco}` : 'Informe cintura e quadril'
+    );
+
+    y += cardH + 7;
+
+    // ================= 2. METABOLISMO & META CALÓRICA =================
+    desenharTituloSecao('2. ESTIMATIVA METABÓLICA, GASTO CALÓRICO & MACROS');
+    if (macros) {
+      garantirEspaco(34);
+      desenharCard(
+        M, y, cardW, cardH,
+        [240, 253, 250], [153, 246, 228], [15, 118, 110], [17, 94, 89], [15, 118, 110],
+        'Taxa Metabólica Basal (TMB)',
+        `${macros.tmb} kcal`,
+        'Energia mínima em repouso'
+      );
+      desenharCard(
+        M + cardW + gap, y, cardW, cardH,
+        [240, 253, 250], [153, 246, 228], [15, 118, 110], [17, 94, 89], [15, 118, 110],
+        'Gasto Calórico Diário (GET)',
+        `${macros.gasto} kcal`,
+        'Estimativa com rotina ativa'
+      );
+      desenharCard(
+        M + (cardW + gap) * 2, y, cardW, cardH,
+        [7, 59, 58], [7, 59, 58], [167, 243, 208], [255, 255, 255], [203, 213, 225],
+        'Meta Calórica Diária',
+        `${macros.kcalAlvo} kcal`,
+        estrategiaTxt
+      );
+
+      y += cardH + 3.5;
+
+      // Barra de sugestão de macros
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(M, y, W, 10, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.6);
+      doc.setTextColor(15, 23, 42);
+      const txtMacros = `Sugestão Diária:  Proteína: ${macros.protG} g   |   Carboidratos: ${macros.carbG} g   |   Gorduras: ${macros.gordG} g   |   Água: ${macros.aguaMl} ml`;
+      doc.text(limparTextoPdfV3(txtMacros), M + W / 2, y + 6.3, { align: 'center' });
+      y += 15;
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Informe Peso e Altura no perfil/avaliação para calcular TMB, Gasto Calórico e Macros.', M, y + 4);
+      y += 10;
+    }
+
+    // ================= 3. CIRCUNFERÊNCIAS & MEDIDAS (cm) =================
+    const medidas = [
+      ['Pescoço', av.pescoco],
+      ['Ombro', av.ombro],
+      ['Tórax / Peitoral', av.torax],
+      ['Cintura', av.cintura],
+      ['Abdômen', av.abdomen],
+      ['Quadril', av.quadril],
+      ['Braço Geral', av.braco],
+      ['Braço Dir. Relaxado', av.bracoDirRel],
+      ['Braço Esq. Relaxado', av.bracoEsqRel],
+      ['Braço Dir. Contraído', av.bracoDirCon],
+      ['Braço Esq. Contraído', av.bracoEsqCon],
+      ['Coxa Medial Geral', av.coxa],
+      ['Coxa Medial Dir.', av.coxaDir],
+      ['Coxa Medial Esq.', av.coxaEsq],
+      ['Panturrilha Geral', av.panturrilha],
+      ['Panturrilha Dir.', av.panturrilhaDir],
+      ['Panturrilha Esq.', av.panturrilhaEsq]
+    ].filter(([, v]) => Number(v) > 0);
+
+    desenharTituloSecao('3. CIRCUNFERÊNCIAS & MEDIDAS REGISTRADAS (cm)');
+    if (medidas.length) {
+      const mCols = 3;
+      const mGap = 3;
+      const mW = (W - mGap * (mCols - 1)) / mCols;
+      const mH = 12.5;
+      for (let i = 0; i < medidas.length; i += mCols) {
+        garantirEspaco(mH + 3);
+        for (let c = 0; c < mCols; c++) {
+          const item = medidas[i + c];
+          if (!item) continue;
+          const cx = M + c * (mW + mGap);
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(203, 213, 225);
+          doc.roundedRect(cx, y, mW, mH, 2, 2, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.2);
+          doc.setTextColor(100, 116, 139);
+          doc.text(limparTextoPdfV3(item[0]).toUpperCase(), cx + 3, y + 4.6);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(`${Number(item[1]).toFixed(1)} cm`, cx + 3, y + 10.2);
+        }
+        y += mH + 2.8;
+      }
+      y += 3;
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Nenhuma circunferência registrada nesta avaliação.', M, y + 4);
+      y += 10;
+    }
+
+    // ================= DOBRAS CUTÂNEAS (SE HOUVER) =================
+    const d = av.dobras || {};
+    const dobrasLista = [
+      ['Tricipital', d.tricipital],
+      ['Subescapular', d.subescapular],
+      ['Axilar Média', d.axilar],
+      ['Torácica', d.toracica],
+      ['Abdominal', d.abdominal],
+      ['Suprailíaca', d.suprailiaca],
+      ['Coxa', d.coxa]
+    ].filter(([, v]) => Number(v) > 0);
+
+    if (dobrasLista.length) {
+      desenharTituloSecao(`DOBRAS CUTÂNEAS (mm)${av.somaDobras ? ' — SOMATÓRIO: ' + av.somaDobras + ' mm' : ''}`);
+      const dCols = 4;
+      const dGap = 2.8;
+      const dW = (W - dGap * (dCols - 1)) / dCols;
+      const dH = 12;
+      for (let i = 0; i < dobrasLista.length; i += dCols) {
+        garantirEspaco(dH + 3);
+        for (let c = 0; c < dCols; c++) {
+          const item = dobrasLista[i + c];
+          if (!item) continue;
+          const cx = M + c * (dW + dGap);
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(203, 213, 225);
+          doc.roundedRect(cx, y, dW, dH, 2, 2, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7);
+          doc.setTextColor(100, 116, 139);
+          doc.text(limparTextoPdfV3(item[0]).toUpperCase(), cx + 2.8, y + 4.5);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 23, 42);
+          doc.text(`${Number(item[1]).toFixed(1)} mm`, cx + 2.8, y + 9.8);
+        }
+        y += dH + 2.8;
+      }
+      y += 3;
+    }
+
+    // ================= 4. DIAGNÓSTICO & ANÁLISE CORPORAL =================
+    const linhasAnalise = gerarLinhasAnaliseNativaV3(av, avAnterior, {
+      imc, imcClass, bfVal, mMagra, mGorda, rcq, rcqRisco, rce
+    });
+
+    desenharTituloSecao('4. DIAGNÓSTICO & ANÁLISE CORPORAL');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+
+    const blocosQuebrados = linhasAnalise.map(txt => doc.splitTextToSize(`- ${limparTextoPdfV3(txt)}`, W - 10));
+    const totalLinhas = blocosQuebrados.reduce((acc, arr) => acc + arr.length, 0);
+    const boxH = Math.max(14, totalLinhas * 4.5 + blocosQuebrados.length * 1.6 + 6);
+
+    garantirEspaco(boxH + 4);
+    doc.setFillColor(240, 253, 244);
+    doc.setDrawColor(134, 239, 172);
+    doc.roundedRect(M, y, W, boxH, 2.5, 2.5, 'FD');
+
+    let ay = y + 6;
+    doc.setTextColor(15, 23, 42);
+    blocosQuebrados.forEach(arr => {
+      arr.forEach(ln => {
+        doc.text(ln, M + 4.5, ay);
+        ay += 4.5;
+      });
+      ay += 1.6;
+    });
+    y += boxH + 7;
+
+    // ================= 5. REGISTRO FOTOGRÁFICO DA AVALIAÇÃO =================
+    const mapaAngulos = [
+      ['frente', 'FRENTE'],
+      ['dir', 'LADO DIREITO'],
+      ['esq', 'LADO ESQUERDO'],
+      ['costas', 'COSTAS']
+    ];
+    const fotosBrutas = mapaAngulos
+      .filter(([k]) => av.fotos && av.fotos[k])
+      .map(([k, label]) => ({ label, src: av.fotos[k] }));
+
+    desenharTituloSecao(`5. REGISTRO FOTOGRÁFICO DA AVALIAÇÃO (${formatarDataBR(av.data)})`);
+
+    if (!fotosBrutas.length) {
+      garantirEspaco(14);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(M, y, W, 12, 2, 2, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Nenhuma foto corporal anexada nesta avaliação.', M + 4, y + 7.2);
+      y += 16;
+    } else {
+      const fotosProntas = [];
+      for (const f of fotosBrutas) {
+        const info = await prepararImagemParaPdfV3(f.src);
+        if (info) fotosProntas.push({ label: f.label, ...info });
+      }
+
+      const fGap = 6;
+      const fBoxW = (W - fGap) / 2; // 88 mm
+      const fBoxH = 92; // mm
+      const imgMaxW = fBoxW - 6;
+      const imgMaxH = fBoxH - 12;
+
+      for (let i = 0; i < fotosProntas.length; i += 2) {
+        garantirEspaco(fBoxH + 6);
+        for (let c = 0; c < 2; c++) {
+          const foto = fotosProntas[i + c];
+          if (!foto) continue;
+          const fx = M + c * (fBoxW + fGap);
+
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(203, 213, 225);
+          doc.roundedRect(fx, y, fBoxW, fBoxH, 2.5, 2.5, 'FD');
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(7, 59, 58);
+          doc.text(foto.label, fx + fBoxW / 2, y + 6.2, { align: 'center' });
+
+          const ratio = Math.min(imgMaxW / foto.w, imgMaxH / foto.h);
+          const drawW = foto.w * ratio;
+          const drawH = foto.h * ratio;
+          const drawX = fx + (fBoxW - drawW) / 2;
+          const drawY = y + 9 + (imgMaxH - drawH) / 2;
+
+          doc.addImage(foto.dataUrl, 'JPEG', drawX, drawY, drawW, drawH);
+        }
+        y += fBoxH + 5;
+      }
+    }
+
+    // ================= RODAPÉ EM TODAS AS PÁGINAS =================
+    const totalPaginas = doc.getNumberOfPages();
+    const hojeBR = new Date().toLocaleDateString('pt-BR');
+    for (let p = 1; p <= totalPaginas; p++) {
+      doc.setPage(p);
+      doc.setDrawColor(226, 232, 240);
+      doc.line(M, 286, 210 - M, 286);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`V3 Fitness  |  Relatório gerado em ${hojeBR}  |  Cálculos estimativos para acompanhamento físico`, M, 291);
+      doc.text(`Página ${p} de ${totalPaginas}`, 210 - M, 291, { align: 'right' });
+    }
+
+    const nomeLimpo = String(db?.perfil?.nome || 'atleta')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase() || 'atleta';
+
+    return {
+      doc,
+      nomeArquivo: `v3-laudo-${nomeLimpo}-${av.data || obterDataHojeISO()}.pdf`
+    };
+  }
+
+  function mostrarToastPdfV3(msg) {
+    let el = document.getElementById('v3-pdf-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'v3-pdf-toast';
+      el.style.cssText = 'position:fixed; bottom:24px; right:24px; background:#073b3a; color:#fff; padding:12px 18px; border-radius:10px; box-shadow:0 12px 32px rgba(0,0,0,0.45); border:1px solid #10b981; font-size:13px; font-weight:700; z-index:2147483647;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+
+  function esconderToastPdfV3() {
+    const el = document.getElementById('v3-pdf-toast');
+    if (el) el.style.display = 'none';
+  }
+
+  // Substitui o botão Baixar PDF (tanto no histórico quanto dentro do modal Ver)
+  baixarLaudoAvaliacaoPDF = async function (idx) {
+    const i = (idx !== null && idx !== undefined) ? idx : _idxLaudoNativoAtualV3;
+    if (!db?.avaliacoes?.[i]) return alert('Selecione uma avaliação válida.');
+    mostrarToastPdfV3('⏳ Gerando PDF completo com dados e fotos...');
+    try {
+      const { doc, nomeArquivo } = await construirDocumentoPdfLaudoV3(i);
+      doc.save(nomeArquivo);
+    } catch (err) {
+      console.error('Erro PDF nativo:', err);
+      alert('Erro ao gerar o PDF: ' + err.message);
+    } finally {
+      esconderToastPdfV3();
+    }
+  };
+  window.baixarLaudoAvaliacaoPDF = baixarLaudoAvaliacaoPDF;
+
+  // Novo botão: Compartilhar PDF (WhatsApp/E-mail no celular ou Download no PC)
+  async function compartilharLaudoAvaliacaoPDF(idx) {
+    const i = (idx !== null && idx !== undefined) ? idx : _idxLaudoNativoAtualV3;
+    if (!db?.avaliacoes?.[i]) return alert('Selecione uma avaliação válida.');
+    mostrarToastPdfV3('⏳ Preparando PDF para compartilhamento...');
+    try {
+      const { doc, nomeArquivo } = await construirDocumentoPdfLaudoV3(i);
+      const blob = doc.output('blob');
+      const arquivo = new File([blob], nomeArquivo, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+        await navigator.share({
+          title: 'Laudo de Avaliação Física — V3 Fitness',
+          text: `Laudo completo de ${db?.perfil?.nome || 'Atleta'} (${formatarDataBR(db.avaliacoes[i].data)})`,
+          files: [arquivo]
+        });
+      } else {
+        doc.save(nomeArquivo);
+        alert('PDF baixado no seu dispositivo! Agora você já pode anexá-lo e compartilhar no WhatsApp ou e-mail.');
+      }
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        alert('Não foi possível compartilhar agora: ' + err.message);
+      }
+    } finally {
+      esconderToastPdfV3();
+    }
+  }
+  window.compartilharLaudoAvaliacaoPDF = compartilharLaudoAvaliacaoPDF;
+
+  // Atualiza botão geral "Exportar PDF" da aba Avaliação
+  exportarAvaliacaoPDF = function () {
+    if (!db?.avaliacoes?.length) return alert('Registre pelo menos uma avaliação física antes de exportar o PDF.');
+    baixarLaudoAvaliacaoPDF(db.avaliacoes.length - 1);
+  };
+  window.exportarAvaliacaoPDF = exportarAvaliacaoPDF;
+
+  // Mantém o modal "👁️ Ver" perfeito e adiciona o botão "📤 Compartilhar PDF"
+  const _prevVisualizar = visualizarLaudoAvaliacao;
+  visualizarLaudoAvaliacao = function (idx) {
+    _idxLaudoNativoAtualV3 = idx;
+    if (typeof _prevVisualizar === 'function') _prevVisualizar(idx);
+    const topbar = document.querySelector('#v3-laudo-overlay .v3-laudo-topbar > div');
+    if (topbar && !document.getElementById('btn-share-laudo-v3')) {
+      const btnShare = document.createElement('button');
+      btnShare.id = 'btn-share-laudo-v3';
+      btnShare.type = 'button';
+      btnShare.className = 'btn-whatsapp';
+      btnShare.style.cssText = 'padding:6px 12px; font-size:12px;';
+      btnShare.textContent = '📤 Compartilhar PDF';
+      btnShare.onclick = () => window.compartilharLaudoAvaliacaoPDF(_idxLaudoNativoAtualV3);
+      topbar.insertBefore(btnShare, topbar.firstChild);
+    }
+  };
+  window.visualizarLaudoAvaliacao = visualizarLaudoAvaliacao;
+})();
