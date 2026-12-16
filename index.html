@@ -2095,6 +2095,7 @@
       </section>
 
       <!-- ================= 7. ALIMENTAÇÃO ================= -->
+<!-- ================= 7. ALIMENTAÇÃO ================= -->
       <section id="aba-alimentacao" class="aba">
         <!-- Barra de Navegação por Data Sincronizada -->
         <div class="date-nav-bar">
@@ -2111,7 +2112,7 @@
         </div>
 
         <div id="nutri-sync-banner" class="sync-status-bar">
-          <span>🥗 <strong>Metas Nutricionais Sincronizadas:</strong> Acompanhe suas calorias, proteínas e hidratação com base na sua avaliação física.</span>
+          <span>🥗 <strong>Metas Nutricionais Sincronizadas:</strong> Acompanhe suas calorias, proteínas, carboidratos, gorduras e hidratação com base na sua avaliação física.</span>
         </div>
 
         <div class="cards-grid-4">
@@ -2126,19 +2127,46 @@
             <div class="progress-bar"><div id="bar-prot" class="progress-fill-emerald"></div></div>
           </div>
           <div class="card">
-            <span class="card-label">Carboidratos</span>
+            <span class="card-label">Carboidratos / Gorduras</span>
             <h3 id="a-carbo" class="card-valor">0 g</h3>
+            <span id="a-gordura" class="card-sub-media">Gorduras: 0 g</span>
           </div>
           <div class="card editable-card" onclick="if(window.editarCampoRapidoDashboard) editarCampoRapidoDashboard('agua')" title="Clique para editar exatamente o volume de água desta data">
             <span class="card-label">Hidratação</span>
             <h3 id="a-agua" class="card-valor">0 ml</h3>
             <div class="progress-bar"><div id="bar-agua" class="progress-fill-emerald"></div></div>
             <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
-              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(250)">+250ml</button>
-              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(500)">+500ml</button>
-              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="adicionarAgua(1000)">+1L</button>
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="event.stopPropagation(); adicionarAgua(250, event)">+250ml</button>
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="event.stopPropagation(); adicionarAgua(500, event)">+500ml</button>
+              <button type="button" class="btn-outline" style="padding:4px 8px; font-size:11.5px;" onclick="event.stopPropagation(); adicionarAgua(1000, event)">+1L</button>
             </div>
           </div>
+        </div>
+
+        <!-- Busca Inteligente de Alimentos (Base TACO) -->
+        <div class="card form-card" style="margin-top:20px;">
+          <div class="card-header-flex">
+            <div>
+              <span class="badge-emerald">CALCULADORA TACO AUTOMÁTICA</span>
+              <h3 style="margin-top:6px;">Buscar Alimento e Calcular Macros por Gramas</h3>
+              <small class="text-muted">Escolha um alimento e informe a quantidade em gramas para preencher a refeição automaticamente</small>
+            </div>
+            <div class="form-row" style="margin:0;">
+              <button type="button" class="btn-outline" onclick="copiarRefeicoesDiaAnterior()">📋 Copiar Dia Anterior</button>
+              <button type="button" class="btn-whatsapp" onclick="enviarAlimentacaoWhatsApp()">📲 Enviar Diário WhatsApp</button>
+              <button type="button" class="btn-pdf" onclick="exportarAlimentacaoPDF()">📄 Exportar PDF</button>
+            </div>
+          </div>
+
+          <div class="form-row" style="position:relative; margin-top:10px;">
+            <div style="flex:2; position:relative; min-width:220px;">
+              <input type="text" id="a-taco-busca" placeholder="🔍 Digite o alimento (ex: frango, arroz, ovo, whey, banana...)" oninput="filtrarAlimentosV3(this.value)" onfocus="filtrarAlimentosV3(this.value)" autocomplete="off">
+              <div id="a-taco-lista" class="search-dropdown" style="max-height:220px; overflow-y:auto;"></div>
+            </div>
+            <input type="number" id="a-taco-gramas" placeholder="Qtd (g)" value="100" min="1" style="max-width:120px;" oninput="recalcularMacrosAlimentoV3()">
+            <button type="button" class="btn-outline" onclick="limparSelecaoAlimentoV3()">Limpar</button>
+          </div>
+          <small id="a-taco-info" class="text-muted" style="display:block; margin-top:6px;">Selecione um alimento acima ou preencha manualmente abaixo.</small>
         </div>
 
         <div class="card form-card" style="margin-top:20px;">
@@ -2152,15 +2180,19 @@
           <div class="form-row">
             <select id="a-refeicao">
               <option value="Café da Manhã">Café da Manhã</option>
+              <option value="Lanche da Manhã">Lanche da Manhã</option>
               <option value="Almoço">Almoço</option>
               <option value="Pré-Treino">Pré-Treino</option>
               <option value="Pós-Treino">Pós-Treino</option>
+              <option value="Lanche da Tarde">Lanche da Tarde</option>
               <option value="Jantar">Jantar</option>
+              <option value="Ceia">Ceia</option>
             </select>
             <input type="text" id="a-alimento" data-auto-acento="true" placeholder="Descrição da refeição">
             <input type="number" id="a-kcal" placeholder="Kcal">
-            <input type="number" id="a-prot" placeholder="Proteína (g)">
-            <input type="number" id="a-carb" placeholder="Carbo (g)">
+            <input type="number" step="0.1" id="a-prot" placeholder="Proteína (g)">
+            <input type="number" step="0.1" id="a-carb" placeholder="Carbo (g)">
+            <input type="number" step="0.1" id="a-gord" placeholder="Gordura (g)">
             <div class="media-capture-group">
               <label class="btn-cam-trigger">
                 📸 Câmera
@@ -2186,14 +2218,14 @@
                 <th>Calorias</th>
                 <th>Proteína</th>
                 <th>Carbo</th>
-                <th>Ação</th>
+                <th>Gordura</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="lista-refeicoes"></tbody>
           </table>
         </div>
-      </section>
-
+      </section> 
       <!-- ================= 8. EVOLUÇÃO CORPORAL & VISUALIZADOR 360° ================= -->
       <section id="aba-evolucao" class="aba">
         <div class="card form-card">
