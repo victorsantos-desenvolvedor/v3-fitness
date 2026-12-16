@@ -3830,3 +3830,654 @@ function atualizarTudo() {
 }
 
 verificarSessao();
+// =========================================================================
+// MÓDULO ADICIONAL V3 — ALIMENTAÇÃO PRO (TACO, EDIÇÃO, CÓPIA, PDF/WHATS, AUDITORIA)
+// =========================================================================
+
+const BANCO_ALIMENTOS_V3 = [
+  { nome: 'Peito de frango grelhado', kcal: 159, prot: 32.0, carb: 0.0, gord: 2.5, padrao: 150 },
+  { nome: 'Arroz branco cozido', kcal: 128, prot: 2.5, carb: 28.1, gord: 0.2, padrao: 150 },
+  { nome: 'Arroz integral cozido', kcal: 124, prot: 2.6, carb: 25.8, gord: 1.0, padrao: 150 },
+  { nome: 'Feijão carioca cozido', kcal: 76, prot: 4.8, carb: 13.6, gord: 0.5, padrao: 100 },
+  { nome: 'Feijão preto cozido', kcal: 77, prot: 4.5, carb: 14.0, gord: 0.5, padrao: 100 },
+  { nome: 'Ovo de galinha cozido', kcal: 146, prot: 13.3, carb: 0.6, gord: 9.5, padrao: 100 },
+  { nome: 'Clara de ovo cozida', kcal: 52, prot: 11.0, carb: 0.7, gord: 0.2, padrao: 100 },
+  { nome: 'Patinho bovino moído grelhado', kcal: 219, prot: 35.9, carb: 0.0, gord: 7.3, padrao: 150 },
+  { nome: 'Alcatra bovina grelhada', kcal: 241, prot: 31.9, carb: 0.0, gord: 11.6, padrao: 150 },
+  { nome: 'Filé de tilápia grelhado', kcal: 128, prot: 26.2, carb: 0.0, gord: 2.7, padrao: 150 },
+  { nome: 'Salmão grelhado', kcal: 208, prot: 20.4, carb: 0.0, gord: 13.4, padrao: 120 },
+  { nome: 'Atum em água (escorrido)', kcal: 116, prot: 25.5, carb: 0.0, gord: 0.8, padrao: 120 },
+  { nome: 'Whey Protein concentrado', kcal: 400, prot: 80.0, carb: 10.0, gord: 5.0, padrao: 30 },
+  { nome: 'Batata-doce cozida', kcal: 77, prot: 0.6, carb: 18.4, gord: 0.1, padrao: 150 },
+  { nome: 'Batata inglesa cozida', kcal: 52, prot: 1.2, carb: 11.9, gord: 0.0, padrao: 150 },
+  { nome: 'Mandioca / Aipim cozido', kcal: 125, prot: 0.6, carb: 30.1, gord: 0.3, padrao: 150 },
+  { nome: 'Macarrão cozido', kcal: 131, prot: 5.0, carb: 25.0, gord: 1.1, padrao: 150 },
+  { nome: 'Cuscuz de milho cozido', kcal: 113, prot: 2.2, carb: 25.3, gord: 0.7, padrao: 120 },
+  { nome: 'Tapioca (goma hidratada)', kcal: 240, prot: 0.0, carb: 60.0, gord: 0.0, padrao: 60 },
+  { nome: 'Pão francês', kcal: 300, prot: 8.0, carb: 58.6, gord: 3.1, padrao: 50 },
+  { nome: 'Pão de forma integral', kcal: 253, prot: 9.4, carb: 49.9, gord: 3.7, padrao: 50 },
+  { nome: 'Aveia em flocos', kcal: 394, prot: 13.9, carb: 66.6, gord: 8.5, padrao: 40 },
+  { nome: 'Granola tradicional', kcal: 421, prot: 10.2, carb: 70.0, gord: 12.0, padrao: 40 },
+  { nome: 'Banana prata', kcal: 98, prot: 1.3, carb: 26.0, gord: 0.1, padrao: 100 },
+  { nome: 'Maçã com casca', kcal: 56, prot: 0.3, carb: 15.2, gord: 0.0, padrao: 130 },
+  { nome: 'Mamão papaia', kcal: 40, prot: 0.5, carb: 10.4, gord: 0.1, padrao: 150 },
+  { nome: 'Morango', kcal: 30, prot: 0.9, carb: 6.8, gord: 0.3, padrao: 100 },
+  { nome: 'Abacate', kcal: 96, prot: 1.2, carb: 6.0, gord: 8.4, padrao: 80 },
+  { nome: 'Abacaxi', kcal: 48, prot: 0.9, carb: 12.3, gord: 0.1, padrao: 150 },
+  { nome: 'Melancia', kcal: 33, prot: 0.9, carb: 8.1, gord: 0.0, padrao: 200 },
+  { nome: 'Leite desnatado', kcal: 35, prot: 3.4, carb: 4.9, gord: 0.1, padrao: 200 },
+  { nome: 'Leite integral', kcal: 61, prot: 3.2, carb: 4.7, gord: 3.3, padrao: 200 },
+  { nome: 'Iogurte natural desnatado', kcal: 41, prot: 3.8, carb: 5.8, gord: 0.3, padrao: 170 },
+  { nome: 'Iogurte grego natural', kcal: 97, prot: 9.0, carb: 4.0, gord: 5.0, padrao: 100 },
+  { nome: 'Queijo minas frescal', kcal: 264, prot: 17.4, carb: 3.2, gord: 20.2, padrao: 40 },
+  { nome: 'Queijo cottage', kcal: 98, prot: 11.1, carb: 3.4, gord: 4.3, padrao: 50 },
+  { nome: 'Requeijão light', kcal: 180, prot: 10.5, carb: 4.5, gord: 13.0, padrao: 30 },
+  { nome: 'Pasta de amendoim integral', kcal: 588, prot: 25.0, carb: 20.0, gord: 50.0, padrao: 20 },
+  { nome: 'Azeite de oliva extra virgem', kcal: 884, prot: 0.0, carb: 0.0, gord: 100.0, padrao: 10 },
+  { nome: 'Castanha-do-pará', kcal: 643, prot: 14.5, carb: 15.1, gord: 63.5, padrao: 15 },
+  { nome: 'Brócolis cozido', kcal: 25, prot: 2.1, carb: 4.4, gord: 0.5, padrao: 100 },
+  { nome: 'Salada verde (alface e tomate)', kcal: 16, prot: 1.1, carb: 3.0, gord: 0.2, padrao: 100 },
+  { nome: 'Cenoura cozida', kcal: 30, prot: 0.8, carb: 6.7, gord: 0.2, padrao: 100 },
+  { nome: 'Abobrinha refogada', kcal: 24, prot: 1.1, carb: 4.2, gord: 0.4, padrao: 100 },
+  { nome: 'Café preto sem açúcar', kcal: 2, prot: 0.1, carb: 0.0, gord: 0.0, padrao: 100 }
+];
+
+let alimentoTacoSelecionadoV3 = null;
+let campoModalRapidoAtualV3 = null;
+
+function normalizarTextoBuscaV3(txt) {
+  return String(txt || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function filtrarAlimentosV3(termo) {
+  const listaEl = document.getElementById('a-taco-lista');
+  if (!listaEl) return;
+  const q = normalizarTextoBuscaV3(termo).trim();
+  const encontrados = BANCO_ALIMENTOS_V3
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => !q || normalizarTextoBuscaV3(item.nome).includes(q))
+    .slice(0, 12);
+
+  if (!encontrados.length) {
+    listaEl.innerHTML = '<div class="search-item text-muted">Nenhum alimento encontrado na base — digite manualmente abaixo.</div>';
+    listaEl.style.display = 'block';
+    return;
+  }
+
+  listaEl.innerHTML = encontrados.map(({ item, idx }) => `
+    <div class="search-item" onclick="selecionarAlimentoV3(${idx})">
+      <strong>${escapeHtml(item.nome)}</strong>
+      <small class="text-muted" style="display:block;">100g: ${item.kcal} kcal • P: ${item.prot}g • C: ${item.carb}g • G: ${item.gord}g</small>
+    </div>
+  `).join('');
+  listaEl.style.display = 'block';
+}
+window.filtrarAlimentosV3 = filtrarAlimentosV3;
+
+function selecionarAlimentoV3(idx) {
+  const item = BANCO_ALIMENTOS_V3[idx];
+  if (!item) return;
+  alimentoTacoSelecionadoV3 = item;
+
+  const buscaEl = document.getElementById('a-taco-busca');
+  const listaEl = document.getElementById('a-taco-lista');
+  const gramasEl = document.getElementById('a-taco-gramas');
+
+  if (buscaEl) buscaEl.value = item.nome;
+  if (listaEl) listaEl.style.display = 'none';
+  if (gramasEl && (!Number(gramasEl.value) || Number(gramasEl.value) <= 0)) {
+    gramasEl.value = item.padrao || 100;
+  } else if (gramasEl) {
+    gramasEl.value = item.padrao || 100;
+  }
+  recalcularMacrosAlimentoV3();
+}
+window.selecionarAlimentoV3 = selecionarAlimentoV3;
+
+function recalcularMacrosAlimentoV3() {
+  if (!alimentoTacoSelecionadoV3) return;
+  const gramas = Math.max(1, parseFloat(document.getElementById('a-taco-gramas')?.value) || 100);
+  const fator = gramas / 100;
+
+  const kcal = Math.round(alimentoTacoSelecionadoV3.kcal * fator);
+  const prot = Number((alimentoTacoSelecionadoV3.prot * fator).toFixed(1));
+  const carb = Number((alimentoTacoSelecionadoV3.carb * fator).toFixed(1));
+  const gord = Number((alimentoTacoSelecionadoV3.gord * fator).toFixed(1));
+
+  const elAlim = document.getElementById('a-alimento');
+  const elKcal = document.getElementById('a-kcal');
+  const elProt = document.getElementById('a-prot');
+  const elCarb = document.getElementById('a-carb');
+  const elGord = document.getElementById('a-gord');
+  const elInfo = document.getElementById('a-taco-info');
+
+  if (elAlim) elAlim.value = `${alimentoTacoSelecionadoV3.nome} (${gramas}g)`;
+  if (elKcal) elKcal.value = kcal;
+  if (elProt) elProt.value = prot;
+  if (elCarb) elCarb.value = carb;
+  if (elGord) elGord.value = gord;
+  if (elInfo) {
+    elInfo.innerHTML = `✅ Calculado para <strong>${gramas}g</strong> de <strong>${escapeHtml(alimentoTacoSelecionadoV3.nome)}</strong>: <strong>${kcal} kcal</strong> • P: <strong>${prot}g</strong> • C: <strong>${carb}g</strong> • G: <strong>${gord}g</strong>`;
+  }
+}
+window.recalcularMacrosAlimentoV3 = recalcularMacrosAlimentoV3;
+
+function limparSelecaoAlimentoV3() {
+  alimentoTacoSelecionadoV3 = null;
+  const buscaEl = document.getElementById('a-taco-busca');
+  const listaEl = document.getElementById('a-taco-lista');
+  const gramasEl = document.getElementById('a-taco-gramas');
+  const elInfo = document.getElementById('a-taco-info');
+  if (buscaEl) buscaEl.value = '';
+  if (listaEl) listaEl.style.display = 'none';
+  if (gramasEl) gramasEl.value = 100;
+  if (elInfo) elInfo.textContent = 'Selecione um alimento acima ou preencha manualmente abaixo.';
+}
+window.limparSelecaoAlimentoV3 = limparSelecaoAlimentoV3;
+
+document.addEventListener('click', (e) => {
+  const listaEl = document.getElementById('a-taco-lista');
+  const buscaEl = document.getElementById('a-taco-busca');
+  if (listaEl && buscaEl && !listaEl.contains(e.target) && e.target !== buscaEl) {
+    listaEl.style.display = 'none';
+  }
+});
+
+// ================= AUDITORIA GLOBAL (QUEM E QUANDO EDITOU) =================
+function registrarAuditoriaV3(aba, campo, antes, depois) {
+  if (!db || !db.perfil) return;
+  if (!Array.isArray(db.perfil.auditoria)) db.perfil.auditoria = [];
+  const quem = (currentProfile && (currentProfile.full_name || currentProfile.email)) || 'Usuário V3';
+  const papel = currentProfile?.role === 'admin'
+    ? 'Admin'
+    : currentProfile?.role === 'trainer'
+      ? 'Treinador'
+      : 'Aluno';
+
+  db.perfil.auditoria.unshift({
+    id: gerarIdRegistro('aud'),
+    dataHora: new Date().toLocaleString('pt-BR'),
+    quem: `${quem} (${papel})`,
+    aba,
+    campo,
+    antes: String(antes ?? '--'),
+    depois: String(depois ?? '--')
+  });
+  if (db.perfil.auditoria.length > 100) {
+    db.perfil.auditoria = db.perfil.auditoria.slice(0, 100);
+  }
+}
+
+function renderizarHistoricoAuditoria() {
+  const tbody = document.getElementById('tabela-auditoria-global');
+  if (!tbody) return;
+  const filtro = document.getElementById('filtro-auditoria-aba')?.value || 'TODAS';
+  const lista = Array.isArray(db?.perfil?.auditoria) ? db.perfil.auditoria : [];
+  const filtrada = filtro === 'TODAS' ? lista : lista.filter(item => item.aba === filtro);
+
+  tbody.innerHTML = filtrada.length
+    ? filtrada.map(item => `
+        <tr>
+          <td><span class="audit-badge-when">${escapeHtml(item.dataHora)}</span></td>
+          <td><span class="audit-badge-who">${escapeHtml(item.quem)}</span></td>
+          <td><strong>${escapeHtml(item.aba)}</strong></td>
+          <td>${escapeHtml(item.campo)}</td>
+          <td><span class="audit-diff-pill">${escapeHtml(item.antes)} ➔ ${escapeHtml(item.depois)}</span></td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="5" style="text-align:center; color:#71717a;">Nenhuma modificação registrada para este filtro ainda.</td></tr>';
+}
+window.renderizarHistoricoAuditoria = renderizarHistoricoAuditoria;
+
+// ================= CRUD COMPLETO DE REFEIÇÕES (CRIAR, EDITAR, EXCLUIR, COPIAR) =================
+function editarRefeicao(idx) {
+  const r = db.refeicoes[idx];
+  if (!r) return;
+  document.getElementById('a-edit-index').value = String(idx);
+  document.getElementById('a-refeicao').value = r.refeicao || 'Almoço';
+  document.getElementById('a-alimento').value = r.alimento || '';
+  document.getElementById('a-kcal').value = r.kcal || 0;
+  document.getElementById('a-prot').value = r.prot || 0;
+  document.getElementById('a-carb').value = r.carb || 0;
+  const elGord = document.getElementById('a-gord');
+  if (elGord) elGord.value = r.gord || 0;
+
+  const banner = document.getElementById('banner-edicao-refeicao');
+  if (banner) banner.classList.add('visible');
+  const btn = document.getElementById('btn-salvar-refeicao');
+  if (btn) btn.textContent = '💾 Salvar Alteração';
+
+  const cardForm = banner ? banner.closest('.card') : null;
+  if (cardForm) cardForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+window.editarRefeicao = editarRefeicao;
+
+function cancelarEdicaoRefeicao() {
+  const editEl = document.getElementById('a-edit-index');
+  if (editEl) editEl.value = '';
+  const banner = document.getElementById('banner-edicao-refeicao');
+  if (banner) banner.classList.remove('visible');
+  const btn = document.getElementById('btn-salvar-refeicao');
+  if (btn) btn.textContent = '+ Registrar';
+
+  ['a-alimento', 'a-kcal', 'a-prot', 'a-carb', 'a-gord'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const fileInput = document.getElementById('a-foto');
+  if (fileInput) fileInput.value = '';
+  limparStatusFoto('a-foto-status');
+  limparSelecaoAlimentoV3();
+}
+window.cancelarEdicaoRefeicao = cancelarEdicaoRefeicao;
+
+function excluirRefeicaoV3(idx) {
+  const r = db.refeicoes[idx];
+  if (!r) return;
+  if (!confirm(`Remover "${r.alimento}" (${r.refeicao})?`)) return;
+  registrarAuditoriaV3('Alimentação', `Refeição (${r.refeicao})`, `${r.alimento} (${r.kcal} kcal)`, 'Removida');
+  db.refeicoes.splice(idx, 1);
+  if (String(idx) === document.getElementById('a-edit-index')?.value) {
+    cancelarEdicaoRefeicao();
+  }
+  salvarDB();
+  atualizarTudo();
+}
+window.excluirRefeicaoV3 = excluirRefeicaoV3;
+
+registrarRefeicao = function () {
+  const refeicao = document.getElementById('a-refeicao').value;
+  const alimento = document.getElementById('a-alimento').value.trim();
+  const kcal = Math.max(0, Number(String(document.getElementById('a-kcal').value || '0').replace(',', '.')) || 0);
+  const prot = Math.max(0, Number(String(document.getElementById('a-prot').value || '0').replace(',', '.')) || 0);
+  const carb = Math.max(0, Number(String(document.getElementById('a-carb').value || '0').replace(',', '.')) || 0);
+  const gordEl = document.getElementById('a-gord');
+  const gord = gordEl ? Math.max(0, Number(String(gordEl.value || '0').replace(',', '.')) || 0) : 0;
+  const fileInput = document.getElementById('a-foto');
+  const file = fileInput && fileInput.files[0];
+  const editIdxRaw = document.getElementById('a-edit-index')?.value ?? '';
+  const estaEditando = editIdxRaw !== '' && db.refeicoes[Number(editIdxRaw)];
+
+  if (!alimento) return alert('Descreva a refeição ou selecione um alimento na busca TACO.');
+
+  comprimirImagem(file, (fotoNova) => {
+    if (estaEditando) {
+      const idx = Number(editIdxRaw);
+      const antiga = db.refeicoes[idx];
+      const resumoAntes = `${antiga.alimento} (${antiga.kcal} kcal | P:${antiga.prot}g C:${antiga.carb}g G:${antiga.gord || 0}g)`;
+      const resumoDepois = `${alimento} (${kcal} kcal | P:${prot}g C:${carb}g G:${gord}g)`;
+
+      db.refeicoes[idx] = {
+        ...antiga,
+        refeicao,
+        alimento,
+        kcal,
+        prot,
+        carb,
+        gord,
+        foto: fotoNova || antiga.foto || ''
+      };
+      registrarAuditoriaV3('Alimentação', `Edição (${refeicao})`, resumoAntes, resumoDepois);
+      cancelarEdicaoRefeicao();
+      salvarDB();
+      atualizarTudo();
+      return;
+    }
+
+    db.refeicoes.push({
+      id: gerarIdRegistro('ref'),
+      data: dataRotinaSelecionada || obterDataHojeISO(),
+      refeicao,
+      alimento,
+      kcal,
+      prot,
+      carb,
+      gord,
+      foto: fotoNova || ''
+    });
+    registrarAuditoriaV3('Alimentação', `Nova Refeição (${refeicao})`, '--', `${alimento} (${kcal} kcal)`);
+    ganharXP(15);
+    cancelarEdicaoRefeicao();
+    atualizarTudo();
+  });
+};
+window.registrarRefeicao = registrarRefeicao;
+
+renderizarAlimentacao = function () {
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const hoje = obterDataHojeISO();
+  const refeicoesDia = db.refeicoes
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => (r.data || hoje) === dSel);
+
+  const kcal = Math.round(refeicoesDia.reduce((a, { r }) => a + (Number(r.kcal) || 0), 0));
+  const prot = Number(refeicoesDia.reduce((a, { r }) => a + (Number(r.prot) || 0), 0).toFixed(1));
+  const carb = Number(refeicoesDia.reduce((a, { r }) => a + (Number(r.carb) || 0), 0).toFixed(1));
+  const gord = Number(refeicoesDia.reduce((a, { r }) => a + (Number(r.gord) || 0), 0).toFixed(1));
+  const aguaDia = obterAguaNaData(dSel);
+
+  const metaCal = Math.max(1, Number(db.perfil.metaCal) || 2200);
+  const metaProt = Math.max(1, Number(db.perfil.metaProt) || 150);
+  const metaAgua = Math.max(1, Number(db.perfil.metaAgua) || 2500);
+
+  setTextSafe('a-calorias', `${kcal} / ${metaCal} kcal`);
+  setTextSafe('a-proteina', `${prot} / ${metaProt} g`);
+  setTextSafe('a-carbo', `${carb} g`);
+  setTextSafe('a-gordura', `Gorduras: ${gord} g`);
+  setTextSafe('a-agua', `${aguaDia} / ${metaAgua} ml`);
+
+  const barCal = document.getElementById('bar-cal');
+  const barProt = document.getElementById('bar-prot');
+  const barAgua = document.getElementById('bar-agua');
+  if (barCal) barCal.style.width = Math.min(100, (kcal / metaCal) * 100) + '%';
+  if (barProt) barProt.style.width = Math.min(100, (prot / metaProt) * 100) + '%';
+  if (barAgua) barAgua.style.width = Math.min(100, (aguaDia / metaAgua) * 100) + '%';
+
+  const banner = document.getElementById('nutri-sync-banner');
+  if (banner) {
+    const restanteKcal = metaCal - kcal;
+    const statusKcal = restanteKcal >= 0 ? `Faltam ${restanteKcal} kcal` : `Excedeu ${Math.abs(restanteKcal)} kcal`;
+    banner.innerHTML = `<span>🥗 <strong>Diário de ${formatarDataBR(dSel)}:</strong> Meta <strong>${metaCal} kcal</strong> (${statusKcal}) • <strong>${metaProt}g proteína</strong> • <strong>${gord}g gorduras</strong> • <strong>${metaAgua}ml água</strong>.</span>`;
+  }
+
+  const tbody = document.getElementById('lista-refeicoes');
+  if (tbody) {
+    tbody.innerHTML = refeicoesDia.length
+      ? refeicoesDia.map(({ r, idx }) => `
+        <tr>
+          <td>${r.foto ? `<img src="${r.foto}" class="thumb-mini">` : '🍽️'}</td>
+          <td>${escapeHtml(r.refeicao)}</td>
+          <td>${escapeHtml(r.alimento)}</td>
+          <td>${r.kcal} kcal</td>
+          <td>${r.prot} g</td>
+          <td>${r.carb} g</td>
+          <td>${Number(r.gord || 0).toFixed(1)} g</td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-edit-sm" onclick="editarRefeicao(${idx})" title="Editar refeição">✏️</button>
+            <button type="button" class="btn-danger-sm" onclick="excluirRefeicaoV3(${idx})" title="Excluir refeição">✕</button>
+          </td>
+        </tr>
+      `).join('')
+      : `<tr><td colspan="8" style="text-align:center; color:#71717a;">Nenhuma refeição registrada em ${formatarDataBR(dSel)}.</td></tr>`;
+  }
+};
+window.renderizarAlimentacao = renderizarAlimentacao;
+
+function copiarRefeicoesDiaAnterior() {
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const dAnterior = deslocarDataISO(dSel, -1);
+  const hoje = obterDataHojeISO();
+  const refsAnterior = db.refeicoes.filter(r => (r.data || hoje) === dAnterior);
+
+  if (!refsAnterior.length) {
+    return alert(`Não há refeições registradas no dia anterior (${formatarDataBR(dAnterior)}) para copiar.`);
+  }
+  if (!confirm(`Copiar ${refsAnterior.length} refeição(ões) de ${formatarDataBR(dAnterior)} para ${formatarDataBR(dSel)}?`)) {
+    return;
+  }
+
+  refsAnterior.forEach(r => {
+    db.refeicoes.push({
+      ...r,
+      id: gerarIdRegistro('ref'),
+      data: dSel
+    });
+  });
+
+  registrarAuditoriaV3('Alimentação', 'Cópia de Diário', formatarDataBR(dAnterior), `${refsAnterior.length} refeições copiadas para ${formatarDataBR(dSel)}`);
+  salvarDB();
+  atualizarTudo();
+  alert(`${refsAnterior.length} refeição(ões) copiadas com sucesso!`);
+}
+window.copiarRefeicoesDiaAnterior = copiarRefeicoesDiaAnterior;
+
+function enviarAlimentacaoWhatsApp() {
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const hoje = obterDataHojeISO();
+  const refsDia = db.refeicoes.filter(r => (r.data || hoje) === dSel);
+  const aguaDia = obterAguaNaData(dSel);
+
+  if (!refsDia.length && aguaDia <= 0) {
+    return alert(`Nenhum registro alimentar ou de água encontrado em ${formatarDataBR(dSel)}.`);
+  }
+
+  const kcal = Math.round(refsDia.reduce((a, r) => a + (Number(r.kcal) || 0), 0));
+  const prot = Number(refsDia.reduce((a, r) => a + (Number(r.prot) || 0), 0).toFixed(1));
+  const carb = Number(refsDia.reduce((a, r) => a + (Number(r.carb) || 0), 0).toFixed(1));
+  const gord = Number(refsDia.reduce((a, r) => a + (Number(r.gord) || 0), 0).toFixed(1));
+
+  const linhas = [
+    `*V3 FITNESS — DIÁRIO ALIMENTAR* 🥗`,
+    `👤 *Atleta:* ${db.perfil.nome}`,
+    `📅 *Data:* ${formatarDataBR(dSel)}`,
+    ``,
+    `🔥 *Calorias:* ${kcal} / ${db.perfil.metaCal || 2200} kcal`,
+    `💪 *Proteína:* ${prot} / ${db.perfil.metaProt || 150} g`,
+    `🍚 *Carboidratos:* ${carb} g`,
+    `🥑 *Gorduras:* ${gord} g`,
+    `💧 *Água:* ${aguaDia} / ${db.perfil.metaAgua || 2500} ml`,
+    ``
+  ];
+
+  if (refsDia.length) {
+    linhas.push(`🍽️ *Refeições Registradas:*`);
+    refsDia.forEach(r => {
+      linhas.push(`• *${r.refeicao}:* ${r.alimento} (${r.kcal} kcal | P:${r.prot}g C:${r.carb}g G:${r.gord || 0}g)`);
+    });
+    linhas.push(``);
+  }
+  linhas.push(`_Enviado via V3 Fitness._`);
+  abrirLinkWhatsApp(linhas.join('\n'));
+}
+window.enviarAlimentacaoWhatsApp = enviarAlimentacaoWhatsApp;
+
+function exportarAlimentacaoPDF() {
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const hoje = obterDataHojeISO();
+  const refsDia = db.refeicoes.filter(r => (r.data || hoje) === dSel);
+  const aguaDia = obterAguaNaData(dSel);
+
+  if (!refsDia.length && aguaDia <= 0) {
+    return alert(`Nenhum registro alimentar encontrado em ${formatarDataBR(dSel)} para exportar.`);
+  }
+
+  const kcal = Math.round(refsDia.reduce((a, r) => a + (Number(r.kcal) || 0), 0));
+  const prot = Number(refsDia.reduce((a, r) => a + (Number(r.prot) || 0), 0).toFixed(1));
+  const carb = Number(refsDia.reduce((a, r) => a + (Number(r.carb) || 0), 0).toFixed(1));
+  const gord = Number(refsDia.reduce((a, r) => a + (Number(r.gord) || 0), 0).toFixed(1));
+
+  const html = `
+    <div style="font-family:Arial,sans-serif; padding:24px; color:#0f172a;">
+      <h2 style="color:#073b3a; margin-bottom:4px;">V3 FITNESS — DIÁRIO ALIMENTAR</h2>
+      <p style="font-size:13px; color:#475569; margin-bottom:14px;">
+        <strong>Atleta:</strong> ${escapeHtml(db.perfil.nome)} | <strong>Data:</strong> ${formatarDataBR(dSel)}
+      </p>
+      <p style="font-size:13px; margin-bottom:16px;">
+        <strong>Totais do Dia:</strong> ${kcal} kcal | Proteína: ${prot} g | Carbo: ${carb} g | Gordura: ${gord} g | Água: ${aguaDia} ml
+      </p>
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead>
+          <tr style="background:#073b3a; color:#ffffff;">
+            <th style="padding:8px; text-align:left;">Refeição</th>
+            <th style="padding:8px; text-align:left;">Descrição</th>
+            <th style="padding:8px;">Kcal</th>
+            <th style="padding:8px;">Prot</th>
+            <th style="padding:8px;">Carbo</th>
+            <th style="padding:8px;">Gord</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${refsDia.map((r, i) => `
+            <tr style="background:${i % 2 === 0 ? '#f8fafc' : '#ffffff'}; border-bottom:1px solid #cbd5e1;">
+              <td style="padding:8px;"><strong>${escapeHtml(r.refeicao)}</strong></td>
+              <td style="padding:8px;">${escapeHtml(r.alimento)}</td>
+              <td style="padding:8px; text-align:center;">${r.kcal}</td>
+              <td style="padding:8px; text-align:center;">${r.prot} g</td>
+              <td style="padding:8px; text-align:center;">${r.carb} g</td>
+              <td style="padding:8px; text-align:center;">${Number(r.gord || 0).toFixed(1)} g</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  gerarArquivoPDFDireto(html, `v3-alimentacao-${db.perfil.nome.replace(/\s+/g, '-').toLowerCase()}-${dSel}.pdf`);
+}
+window.exportarAlimentacaoPDF = exportarAlimentacaoPDF;
+
+// ================= MODAL DE EDIÇÃO RÁPIDA (ÁGUA & DASHBOARD) =================
+function editarCampoRapidoDashboard(campo) {
+  const modal = document.getElementById('modal-edicao-rapida');
+  const tituloEl = document.getElementById('quick-edit-titulo');
+  const descEl = document.getElementById('quick-edit-desc');
+  const camposEl = document.getElementById('quick-edit-campos');
+  if (!modal || !camposEl) return;
+
+  campoModalRapidoAtualV3 = campo;
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+  const u = db.avaliacoes && db.avaliacoes.length ? db.avaliacoes[db.avaliacoes.length - 1] : null;
+
+  if (campo === 'agua') {
+    const atual = obterAguaNaData(dSel);
+    if (tituloEl) tituloEl.textContent = `💧 Editar Hidratação (${formatarDataBR(dSel)})`;
+    if (descEl) descEl.textContent = 'Informe o volume total de água ingerido nesta data (em ml).';
+    camposEl.innerHTML = `<label>Água total (ml)</label><input type="number" id="qe-val-1" value="${atual}" min="0" step="50">`;
+  } else if (campo === 'metaPeso') {
+    if (tituloEl) tituloEl.textContent = '🎯 Editar Meta de Peso';
+    if (descEl) descEl.textContent = 'Atualize sua meta de peso corporal (kg).';
+    camposEl.innerHTML = `<label>Meta de Peso (kg)</label><input type="number" id="qe-val-1" value="${db.perfil.metaPeso || ''}" step="0.1">`;
+  } else if (campo === 'evento') {
+    if (tituloEl) tituloEl.textContent = '🏁 Editar Objetivo e Data Alvo';
+    if (descEl) descEl.textContent = 'Ajuste o nome do objetivo e a data da contagem regressiva.';
+    camposEl.innerHTML = `
+      <label>Nome do Objetivo</label><input type="text" id="qe-val-1" value="${escapeHtml(db.perfil.eventoNome || '')}">
+      <label>Data Alvo</label><input type="date" id="qe-val-2" value="${escapeHtml(db.perfil.eventoData || '2026-12-31')}">
+    `;
+  } else {
+    const mapa = {
+      peso: { titulo: '⚖️ Editar Peso Atual (kg)', prop: 'peso', val: u ? u.peso : '' },
+      bf: { titulo: '🔥 Editar % de Gordura', prop: 'bf', val: u ? u.bf : '' },
+      massaMagra: { titulo: '💪 Editar Massa Magra (kg)', prop: 'massaMagra', val: u ? u.massaMagra : '' },
+      massaGorda: { titulo: '📉 Editar Massa Gorda (kg)', prop: 'massaGorda', val: u ? u.massaGorda : '' },
+      imc: { titulo: '📊 Editar IMC', prop: 'imc', val: u ? u.imc : '' },
+      cintura: { titulo: '📏 Editar Cintura (cm)', prop: 'cintura', val: u ? u.cintura : '' },
+      rcq: { titulo: '📐 Editar RCQ', prop: 'rcq', val: u ? u.rcq : '' }
+    };
+    const cfg = mapa[campo];
+    if (!cfg) return;
+    if (tituloEl) tituloEl.textContent = cfg.titulo;
+    if (descEl) descEl.textContent = 'Atualiza o valor na avaliação mais recente e registra no histórico de edições.';
+    camposEl.innerHTML = `<label>Novo valor</label><input type="number" id="qe-val-1" value="${cfg.val || ''}" step="0.01">`;
+  }
+
+  modal.classList.add('open');
+  setTimeout(() => document.getElementById('qe-val-1')?.focus(), 50);
+}
+window.editarCampoRapidoDashboard = editarCampoRapidoDashboard;
+
+function fecharModalEdicaoRapida() {
+  const modal = document.getElementById('modal-edicao-rapida');
+  if (modal) modal.classList.remove('open');
+  campoModalRapidoAtualV3 = null;
+}
+window.fecharModalEdicaoRapida = fecharModalEdicaoRapida;
+
+function confirmarModalEdicaoRapida() {
+  const campo = campoModalRapidoAtualV3;
+  if (!campo) return;
+  const v1 = document.getElementById('qe-val-1')?.value ?? '';
+  const v2 = document.getElementById('qe-val-2')?.value ?? '';
+  const dSel = dataRotinaSelecionada || obterDataHojeISO();
+
+  if (campo === 'agua') {
+    const antes = obterAguaNaData(dSel);
+    const novo = Math.max(0, Math.round(Number(v1) || 0));
+    if (!db.aguaPorData || typeof db.aguaPorData !== 'object') db.aguaPorData = {};
+    db.aguaPorData[dSel] = novo;
+    if (dSel === obterDataHojeISO()) {
+      db.aguaHoje = novo;
+      db.aguaDataRef = dSel;
+    }
+    registrarAuditoriaV3('Alimentação', `Hidratação (${formatarDataBR(dSel)})`, `${antes} ml`, `${novo} ml`);
+  } else if (campo === 'metaPeso') {
+    const antes = db.perfil.metaPeso || '--';
+    const novo = Number(v1) > 0 ? Number(v1) : '';
+    db.perfil.metaPeso = novo;
+    registrarAuditoriaV3('Dashboard', 'Meta de Peso', `${antes} kg`, `${novo || '--'} kg`);
+    carregarFormularioPerfil();
+  } else if (campo === 'evento') {
+    const antes = `${db.perfil.eventoNome} (${db.perfil.eventoData})`;
+    db.perfil.eventoNome = v1.trim() || 'Projeto Evolução 360';
+    db.perfil.eventoData = v2 || '2026-12-31';
+    registrarAuditoriaV3('Dashboard', 'Objetivo / Data Alvo', antes, `${db.perfil.eventoNome} (${db.perfil.eventoData})`);
+    carregarFormularioPerfil();
+  } else {
+    const novoNum = parseFloat(String(v1).replace(',', '.'));
+    if (isNaN(novoNum) || novoNum < 0) return alert('Informe um número válido.');
+    if (!db.avaliacoes.length) {
+      db.avaliacoes.push({
+        id: gerarIdRegistro('av'),
+        data: dSel,
+        origem: 'casa',
+        peso: campo === 'peso' ? novoNum : 0,
+        bf: 0,
+        cintura: 0,
+        quadril: 0,
+        braco: 0,
+        fotos: {}
+      });
+    }
+    const u = db.avaliacoes[db.avaliacoes.length - 1];
+    const antes = u[campo] ?? '--';
+    u[campo] = novoNum;
+    registrarAuditoriaV3('Dashboard', campo, antes, novoNum);
+  }
+
+  fecharModalEdicaoRapida();
+  salvarDB();
+  atualizarTudo();
+}
+window.confirmarModalEdicaoRapida = confirmarModalEdicaoRapida;
+
+// ================= ACENTUAÇÃO AUTOMÁTICA NOS CAMPOS DE TEXTO =================
+const DICIONARIO_ACENTOS_V3 = {
+  acucar: 'açúcar', cafe: 'café', almoco: 'almoço', feijao: 'feijão',
+  pao: 'pão', macarrao: 'macarrão', mamao: 'mamão', maca: 'maçã',
+  limao: 'limão', brocolis: 'brócolis', proteina: 'proteína', agua: 'água',
+  cha: 'chá', maracuja: 'maracujá', acai: 'açaí', iogurte: 'iogurte',
+  pre: 'pré', pos: 'pós', avaliacao: 'avaliação', evolucao: 'evolução',
+  abdomen: 'abdômen', torax: 'tórax', triceps: 'tríceps', biceps: 'bíceps',
+  series: 'séries', repeticoes: 'repetições', saude: 'saúde', refeicao: 'refeição',
+  porcao: 'porção', salmao: 'salmão', tilapia: 'tilápia', limaozinho: 'limãozinho'
+};
+
+function corrigirAcentosTextoV3(texto) {
+  return String(texto || '').replace(/\b([A-Za-z]+)\b/g, (palavra) => {
+    const chave = palavra.toLowerCase();
+    const corrigida = DICIONARIO_ACENTOS_V3[chave];
+    if (!corrigida) return palavra;
+    if (palavra === palavra.toUpperCase()) return corrigida.toUpperCase();
+    if (palavra[0] === palavra[0].toUpperCase()) {
+      return corrigida.charAt(0).toUpperCase() + corrigida.slice(1);
+    }
+    return corrigida;
+  });
+}
+
+document.addEventListener('blur', (e) => {
+  const el = e.target;
+  if (el && el.dataset && el.dataset.autoAcento === 'true' && typeof el.value === 'string') {
+    el.value = corrigirAcentosTextoV3(el.value);
+  }
+}, true);
+
+// Conecta a auditoria automaticamente ao ciclo de atualização sem alterar a função original
+const _origAtualizarTudoV3 = atualizarTudo;
+atualizarTudo = function () {
+  _origAtualizarTudoV3();
+  renderizarHistoricoAuditoria();
+};
+window.atualizarTudo = atualizarTudo;
